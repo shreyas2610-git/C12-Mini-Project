@@ -172,11 +172,12 @@ CREATE TABLE complaint (
     zone_id           INT             NOT NULL REFERENCES zone(zone_id),
 
     -- ─ Classification ────────────────────────────────────
-    category_id       INT             NOT NULL REFERENCES complaint_category(category_id),
-    priority          severity_level,
-    urgent_flag       BOOLEAN         NOT NULL DEFAULT FALSE,
-    recurring_flag    BOOLEAN         NOT NULL DEFAULT FALSE,
-    duplicate_of      INT             REFERENCES complaint(complaint_id),
+    category_id           INT             NOT NULL REFERENCES complaint_category(category_id),
+    priority              severity_level,
+    urgent_flag           BOOLEAN         NOT NULL DEFAULT FALSE,
+    needs_priority_review BOOLEAN         NOT NULL DEFAULT FALSE,
+    recurring_flag        BOOLEAN         NOT NULL DEFAULT FALSE,
+    duplicate_of          INT             REFERENCES complaint(complaint_id),
 
     -- ─ Workflow state ────────────────────────────────────
     status            VARCHAR(20)     NOT NULL REFERENCES status(status_code) DEFAULT 'Reported',

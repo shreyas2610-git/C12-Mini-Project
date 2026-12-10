@@ -1,8 +1,10 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
+from app.core.exceptions import StructuredHTTPException
 from app.data_access.session import close_db, init_db
 from app.api.v1.router import router
 
@@ -20,6 +22,11 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+
+@app.exception_handler(StructuredHTTPException)
+async def structured_exception_handler(_request: Request, exc: StructuredHTTPException) -> JSONResponse:
+    return JSONResponse(status_code=exc.status_code, content=exc.error_payload)
 
 # ── CORS ──────────────────────────────────────────────────────────────────────
 app.add_middleware(

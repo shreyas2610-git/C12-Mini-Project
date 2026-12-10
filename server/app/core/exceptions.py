@@ -1,6 +1,20 @@
 from fastapi import HTTPException, status
 
 
+class StructuredHTTPException(HTTPException):
+    """HTTPException carrying structured {'error': {'code', 'reason', 'message'}} payload."""
+
+    def __init__(self, status_code: int, reason: str, message: str) -> None:
+        super().__init__(status_code=status_code, detail=message)
+        self.error_payload = {
+            "error": {
+                "code": status_code,
+                "reason": reason,
+                "message": message,
+            }
+        }
+
+
 # ── 401 ──────────────────────────────────────────────────────────────────────
 credentials_exception = HTTPException(
     status_code=status.HTTP_401_UNAUTHORIZED,

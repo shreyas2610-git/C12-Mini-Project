@@ -157,7 +157,7 @@ export function TriageActionModal({
                 {complaint.category_name}
               </span>
               <span className="text-xs font-bold text-indigo-600">
-                Score: {complaint.priority_score} pts
+                Score: {complaint.priority_score ?? 0} pts
               </span>
             </div>
             <h2 className="mt-1 text-lg font-bold text-gray-900">
@@ -398,11 +398,18 @@ export function TriageActionModal({
                   onChange={(e) => setNewCategoryId(Number(e.target.value))}
                   className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-900"
                 >
-                  {categories.map((cat) => (
-                    <option key={cat.category_id} value={cat.category_id}>
-                      [{cat.severity}] {cat.name} ({cat.trade_name || 'GM Sensitive'})
-                    </option>
-                  ))}
+                  {categories
+                    .filter(
+                      (cat) =>
+                        cat.category_id === complaint.category_id ||
+                        (cat.name.trim().toLowerCase() !== 'other' &&
+                          cat.name.trim().toLowerCase() !== 'others')
+                    )
+                    .map((cat) => (
+                      <option key={cat.category_id} value={cat.category_id}>
+                        {cat.category_id === complaint.category_id ? `Current: ${cat.name}` : `[${cat.severity}] ${cat.name} (${cat.trade_name || (cat.is_sensitive ? 'GM Sensitive' : 'No Default Trade')})`}
+                      </option>
+                    ))}
                 </select>
               </div>
 

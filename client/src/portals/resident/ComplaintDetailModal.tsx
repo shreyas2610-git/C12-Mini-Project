@@ -212,11 +212,27 @@ export function ComplaintDetailModal({
                   <span className="text-[11px] text-indigo-600">({complaint.phase})</span>
                 )}
               </div>
-              <div>
-                <span className="text-gray-400">Priority Score</span>
-                <div className="mt-0.5 font-bold text-indigo-600">{complaint.priority_score} pts</div>
-                <span className="text-[11px] text-gray-500">{complaint.severity}</span>
-              </div>
+              {readOnly ? (
+                <div>
+                  <span className="text-gray-400">Priority Score</span>
+                  <div className="mt-0.5 font-bold text-indigo-600">
+                    {complaint.needs_priority_review
+                      ? 'Pending Review'
+                      : complaint.priority_score != null
+                        ? `${complaint.priority_score} pts`
+                        : '—'}
+                  </div>
+                  <span className="text-[11px] text-gray-500">{complaint.severity}</span>
+                </div>
+              ) : (
+                <div>
+                  <span className="text-gray-400">Category</span>
+                  <div className="mt-0.5 font-semibold text-gray-900">{complaint.category_name}</div>
+                  <span className="text-[11px] text-gray-500">
+                    {complaint.needs_priority_review ? 'SLA pending review' : 'Tracked under SLA'}
+                  </span>
+                </div>
+              )}
               <div>
                 <span className="text-gray-400">Location</span>
                 <div className="mt-0.5 font-semibold text-gray-900">
@@ -253,6 +269,10 @@ export function ComplaintDetailModal({
                 {complaint.status === 'Closed' ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
                     <CheckCircle2 className="h-3 w-3 text-emerald-600" /> Resolved
+                  </span>
+                ) : !complaint.resolution_due_at ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+                    <Clock className="h-3 w-3 text-amber-600" /> Pending Coordinator Review
                   </span>
                 ) : (
                   <SlaBadge dueAt={complaint.resolution_due_at} labelPrefix="Target" />

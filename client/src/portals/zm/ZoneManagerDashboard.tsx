@@ -33,12 +33,12 @@ import {
   apiConfirm,
   apiSendBack,
   apiCloseDuplicate,
-  apiAssignVendors,
   apiVerifyFix,
   apiOrderRework,
   apiDisputeDecision,
   apiEscalate,
 } from '../../api/endpoints/zm'
+import { AssignVendorsModal } from './AssignVendorsModal'
 
 interface ZMDashboardProps {
   user: UserSession
@@ -69,8 +69,6 @@ export function ZoneManagerDashboard({ user, onNavigate }: ZMDashboardProps) {
   >(null)
 
   // Action form fields
-  const [assignPriority, setAssignPriority] = useState<string>('Medium')
-  const [selectedVendorsByTrade, setSelectedVendorsByTrade] = useState<{ [tradeId: number]: number }>({})
   const [reworkReason, setReworkReason] = useState<string>('')
   const [sendBackCode, setSendBackCode] = useState<'Wrong zone' | 'Not genuine'>('Wrong zone')
   const [sendBackReason, setSendBackReason] = useState<string>('')
@@ -144,33 +142,6 @@ export function ZoneManagerDashboard({ user, onNavigate }: ZMDashboardProps) {
       loadData()
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Confirm failed')
-    } finally {
-      setActionLoading(false)
-    }
-  }
-
-  async function handleAssignSubmit() {
-    if (!selectedTicket) return
-    setActionLoading(true)
-    try {
-      // Map trades: if ticket has no roles yet, default to plumbing or first trade
-      const rolesPayload = Object.entries(selectedVendorsByTrade).map(([tradeId, vId]) => ({
-        trade_id: Number(tradeId),
-        vendor_id: Number(vId),
-      }))
-
-      if (rolesPayload.length === 0) {
-        alert('Please assign at least one vendor.')
-        setActionLoading(false)
-        return
-      }
-
-      await apiAssignVendors(selectedTicket.complaint_id, selectedTicket.version, assignPriority, rolesPayload)
-      showNotification(`Vendors assigned to Ticket #${selectedTicket.complaint_id} successfully.`)
-      closeModal()
-      loadData()
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Assignment failed')
     } finally {
       setActionLoading(false)
     }
@@ -284,23 +255,6 @@ export function ZoneManagerDashboard({ user, onNavigate }: ZMDashboardProps) {
   ) {
     setSelectedTicket(ticket)
     setModalType(type)
-    if (type === 'assign') {
-      setAssignPriority(ticket.priority || ticket.category_severity || 'Medium')
-      // Pre-select first vendor for each trade if available
-      const pre: { [tradeId: number]: number } = {}
-      if (ticket.roles && ticket.roles.length > 0) {
-        ticket.roles.forEach((r) => {
-          if (r.vendor_id) pre[r.trade_id] = r.vendor_id
-        })
-      } else {
-        // default first available vendor
-        if (vendors.length > 0) {
-          const v = vendors[0]
-          if (v.trade_ids.length > 0) pre[v.trade_ids[0]] = v.vendor_id
-        }
-      }
-      setSelectedVendorsByTrade(pre)
-    }
   }
 
   function closeModal() {
@@ -338,7 +292,7 @@ export function ZoneManagerDashboard({ user, onNavigate }: ZMDashboardProps) {
               <div className="flex items-center gap-2">
                 <span className="font-bold text-slate-900">Zone Manager Portal</span>
                 <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 ring-1 ring-indigo-700/10">
-                  {stats?.zone_name || user.zone_name || 'Zone 1'}
+                  {stats?.zone_name || user.zone_name || 'Unassigned'}
                 </span>
               </div>
               <p className="text-xs text-slate-500">
@@ -377,6 +331,15 @@ export function ZoneManagerDashboard({ user, onNavigate }: ZMDashboardProps) {
       )}
 
       <main className="mx-auto max-w-7xl px-6 py-6 space-y-6">
+        {stats && stats.zone_id == null && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 flex items-center gap-2">
+            <AlertTriangle className="h-5 w-5 text-amber-600 flex-shrink-0" />
+            <span>
+              Your Zone Manager account is not assigned to any zone yet. Ask the General Manager to assign your user to a zone in GM Portal → Admin → Zones.
+            </span>
+          </div>
+        )}
+
         {/* Metric Overview Cards */}
         {stats && (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
@@ -973,66 +936,17 @@ export function ZoneManagerDashboard({ user, onNavigate }: ZMDashboardProps) {
 
       {/* 2. ASSIGN VENDORS MODAL */}
       {modalType === 'assign' && selectedTicket && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl space-y-4">
-            <h3 className="text-base font-bold text-slate-900">
-              Assign Vendors — Complaint #{selectedTicket.complaint_id}
-            </h3>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Set Priority</label>
-              <select
-                value={assignPriority}
-                onChange={(e) => setAssignPriority(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 p-2 text-xs font-medium text-slate-800"
-              >
-                <option value="Low">Low (168h SLA)</option>
-                <option value="Medium">Medium (72h SLA)</option>
-                <option value="High">High (48h SLA)</option>
-                <option value="Critical">Critical (24h SLA - 2h vendor reply)</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Select Vendor</label>
-              <select
-                onChange={(e) => {
-                  const [tradeId, vId] = e.target.value.split(':').map(Number)
-                  setSelectedVendorsByTrade((prev) => ({ ...prev, [tradeId]: vId }))
-                }}
-                className="w-full rounded-lg border border-slate-200 p-2 text-xs font-medium text-slate-800"
-              >
-                <option value="">Choose an active vendor with free capacity...</option>
-                {vendors.map((v) => (
-                  <option
-                    key={v.vendor_id}
-                    value={`${v.trade_ids[0] || 1}:${v.vendor_id}`}
-                    disabled={v.free_slots <= 0}
-                  >
-                    {v.company_name} ({v.trade_names.join(', ')}) — {v.free_slots} slots free ({v.current_load}/
-                    {v.capacity})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
-              <button
-                onClick={closeModal}
-                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleAssignSubmit}
-                disabled={actionLoading}
-                className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
-              >
-                {actionLoading ? 'Assigning...' : 'Confirm Assignment'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <AssignVendorsModal
+          ticket={selectedTicket}
+          onClose={closeModal}
+          onAssigned={(cid) => {
+            showNotification(`Vendors assigned to Ticket #${cid} successfully.`)
+            closeModal()
+            loadData()
+          }}
+          onTicketReload={() => loadData()}
+          onEscalateRequested={() => setModalType('escalate')}
+        />
       )}
 
       {/* 3. VERIFY FIX MODAL */}

@@ -18,6 +18,8 @@ import {
   CheckCircle2,
   Eye,
   X,
+  Inbox,
+  SlidersHorizontal,
 } from 'lucide-react'
 import { clearSession } from '../../../session/useSession'
 import {
@@ -29,6 +31,7 @@ import {
 } from '../../../api/endpoints/complaints'
 import { Trade, fetchTrades } from '../../../api/endpoints/lookup'
 import { TriageActionModal } from './TriageActionModal'
+import { OthersReviewModal } from './OthersReviewModal'
 import { ComplaintDetailModal } from '../../resident/ComplaintDetailModal'
 import { SlaBadge } from '../../../shared/SlaBadge'
 
@@ -37,7 +40,7 @@ interface CoordinatorDashboardProps {
   onNavigate: (page: string) => void
 }
 
-type ViewMode = 'QUEUE' | 'URGENT' | 'OVERDUE' | 'AWAITING' | 'SENSITIVE' | 'ALL'
+type ViewMode = 'QUEUE' | 'OTHERS' | 'URGENT' | 'OVERDUE' | 'AWAITING' | 'SENSITIVE' | 'ALL'
 
 export function CoordinatorDashboard({ user, onNavigate }: CoordinatorDashboardProps) {
   const [queue, setQueue] = useState<Complaint[]>([])
@@ -59,6 +62,7 @@ export function CoordinatorDashboard({ user, onNavigate }: CoordinatorDashboardP
 
   // Modals
   const [triageTarget, setTriageTarget] = useState<Complaint | null>(null)
+  const [othersReviewTarget, setOthersReviewTarget] = useState<Complaint | null>(null)
   const [detailComplaintId, setDetailComplaintId] = useState<number | null>(null)
 
   function loadAll() {
@@ -114,7 +118,12 @@ export function CoordinatorDashboard({ user, onNavigate }: CoordinatorDashboardP
     zoneFilter === 'ALL' ? true : c.zone_id === zoneFilter
   )
 
-  const pendingTriageCount = zoneScoped.filter((c) => c.status === 'Reported').length
+  const othersPendingCount = zoneScoped.filter(
+    (c) => c.status === 'Reported' && c.handler === 'Coordinator' && Boolean(c.needs_priority_review)
+  ).length
+  const pendingTriageCount = zoneScoped.filter(
+    (c) => c.status === 'Reported' && !c.needs_priority_review
+  ).length
   const urgentCount = zoneScoped.filter((c) => c.urgent_flag || c.level === 5).length
   const overdueCount = zoneScoped.filter(isBreached).length
   const inExecutionCount = zoneScoped.filter(
@@ -128,7 +137,11 @@ export function CoordinatorDashboard({ user, onNavigate }: CoordinatorDashboardP
   // 1. View Mode Tab
   let filtered = zoneScoped
   if (viewMode === 'QUEUE') {
-    filtered = zoneScoped.filter((c) => c.status === 'Reported')
+    filtered = zoneScoped.filter((c) => c.status === 'Reported' && !c.needs_priority_review)
+  } else if (viewMode === 'OTHERS') {
+    filtered = zoneScoped.filter(
+      (c) => c.status === 'Reported' && c.handler === 'Coordinator' && Boolean(c.needs_priority_review)
+    )
   } else if (viewMode === 'URGENT') {
     filtered = zoneScoped.filter((c) => c.urgent_flag || c.level === 5)
   } else if (viewMode === 'OVERDUE') {
@@ -147,7 +160,8 @@ export function CoordinatorDashboard({ user, onNavigate }: CoordinatorDashboardP
     return true
   })
 
-  // 3. Search Filter & Sort by priority_score DESC
+  // 3. Search Filter & Sort:
+  // Others tab sorts by latest submitted; all other tabs sort by priority_score DESC
   const displayed = filtered
     .filter((c) => {
       if (!search.trim()) return true
@@ -164,7 +178,12 @@ export function CoordinatorDashboard({ user, onNavigate }: CoordinatorDashboardP
         (c.handler && c.handler.toLowerCase().includes(q))
       )
     })
-    .sort((a, b) => b.priority_score - a.priority_score)
+    .sort((a, b) => {
+      if (viewMode === 'OTHERS') {
+        return new Date(b.submitted_at).getTime() - new Date(a.submitted_at).getTime()
+      }
+      return (b.priority_score ?? 0) - (a.priority_score ?? 0)
+    })
 
   const hasActiveFilters =
     categoryFilter !== 'ALL' ||
@@ -218,7 +237,7 @@ export function CoordinatorDashboard({ user, onNavigate }: CoordinatorDashboardP
       {/* Main Content */}
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
         {/* Metric Cards (Clickable) */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {/* 1. Triage Queue */}
           <div
             onClick={() => setViewMode('QUEUE')}
@@ -235,7 +254,26 @@ export function CoordinatorDashboard({ user, onNavigate }: CoordinatorDashboardP
               <Zap className="h-4 w-4 text-amber-600 fill-amber-500" />
             </div>
             <div className="mt-2 text-2xl font-black text-amber-950">{pendingTriageCount}</div>
-            <div className="mt-0.5 text-[11px] text-amber-700 font-medium">Pending intake verification</div>
+            <div className="mt-0.5 text-[11px] text-amber-700 font-medium">Ready for triage & routing</div>
+          </div>
+
+          {/* 2. Others Review */}
+          <div
+            onClick={() => setViewMode('OTHERS')}
+            className={`cursor-pointer rounded-2xl border p-4 shadow-xs transition hover:shadow-sm ${
+              viewMode === 'OTHERS'
+                ? 'border-teal-600 bg-teal-50/80 ring-2 ring-teal-500/20'
+                : 'border-teal-200 bg-teal-50/40 hover:bg-teal-50/70'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-teal-800">
+                Others Review
+              </span>
+              <Inbox className="h-4 w-4 text-teal-600" />
+            </div>
+            <div className="mt-2 text-2xl font-black text-teal-950">{othersPendingCount}</div>
+            <div className="mt-0.5 text-[11px] text-teal-700 font-medium">Needs priority & SLA</div>
           </div>
 
           {/* 2. Urgent / Critical */}
@@ -341,6 +379,27 @@ export function CoordinatorDashboard({ user, onNavigate }: CoordinatorDashboardP
               }`}
             >
               {pendingTriageCount}
+            </span>
+          </button>
+
+          {/* Others (Pending Priority & SLA) */}
+          <button
+            type="button"
+            onClick={() => setViewMode('OTHERS')}
+            className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+              viewMode === 'OTHERS'
+                ? 'bg-teal-600 text-white shadow-xs'
+                : 'text-gray-600 hover:bg-teal-50 hover:text-teal-800'
+            }`}
+          >
+            <Inbox className="h-3.5 w-3.5" />
+            Others
+            <span
+              className={`rounded-full px-1.5 py-0.2 text-[10px] ${
+                viewMode === 'OTHERS' ? 'bg-teal-800 text-white' : 'bg-teal-100 text-teal-800'
+              }`}
+            >
+              {othersPendingCount}
             </span>
           </button>
 
@@ -595,7 +654,9 @@ export function CoordinatorDashboard({ user, onNavigate }: CoordinatorDashboardP
           ) : (
             <div className="divide-y divide-gray-100">
               {displayed.map((c) => {
-                const canTriage = c.status === 'Reported' && c.handler === 'Coordinator'
+                const needsOthersReview =
+                  c.status === 'Reported' && c.handler === 'Coordinator' && Boolean(c.needs_priority_review)
+                const canTriage = c.status === 'Reported' && c.handler === 'Coordinator' && !needsOthersReview
 
                 return (
                   <div
@@ -619,17 +680,23 @@ export function CoordinatorDashboard({ user, onNavigate }: CoordinatorDashboardP
                           </span>
                         )}
 
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                            c.level === 5
-                              ? 'bg-red-50 text-red-700 ring-1 ring-red-200'
-                              : c.level === 4
-                                ? 'bg-amber-50 text-amber-700 ring-1 ring-amber-200'
-                                : 'bg-gray-100 text-gray-600'
-                          }`}
-                        >
-                          Lvl {c.level} ({c.severity})
-                        </span>
+                        {needsOthersReview ? (
+                          <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-bold text-teal-800">
+                            Pending Priority & SLA
+                          </span>
+                        ) : (
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              c.level === 5
+                                ? 'bg-red-50 text-red-700 ring-1 ring-red-200'
+                                : c.level === 4
+                                  ? 'bg-amber-50 text-amber-700 ring-1 ring-amber-200'
+                                  : 'bg-gray-100 text-gray-600'
+                            }`}
+                          >
+                            Lvl {c.level} ({c.severity})
+                          </span>
+                        )}
 
                         {/* Status Badge */}
                         <span
@@ -682,7 +749,11 @@ export function CoordinatorDashboard({ user, onNavigate }: CoordinatorDashboardP
                       <div className="text-right">
                         <div className="text-[11px] text-gray-400">Score</div>
                         <div className="text-base font-extrabold text-purple-700">
-                          {c.priority_score} pts
+                          {needsOthersReview
+                            ? 'Unscored'
+                            : c.priority_score != null
+                              ? `${c.priority_score} pts`
+                              : '—'}
                         </div>
                       </div>
 
@@ -696,6 +767,17 @@ export function CoordinatorDashboard({ user, onNavigate }: CoordinatorDashboardP
                           <Eye className="h-3.5 w-3.5 text-gray-500" />
                           View
                         </button>
+
+                        {needsOthersReview && (
+                          <button
+                            type="button"
+                            onClick={() => setOthersReviewTarget(c)}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-teal-700 transition"
+                          >
+                            <SlidersHorizontal className="h-3.5 w-3.5" />
+                            Review & Set Priority
+                          </button>
+                        )}
 
                         {canTriage && (
                           <button
@@ -716,6 +798,20 @@ export function CoordinatorDashboard({ user, onNavigate }: CoordinatorDashboardP
           )}
         </div>
       </main>
+
+      {/* Others Priority & SLA Review Modal */}
+      {othersReviewTarget && (
+        <OthersReviewModal
+          complaint={othersReviewTarget}
+          categories={categories}
+          trades={trades}
+          onClose={() => setOthersReviewTarget(null)}
+          onSuccess={() => {
+            setOthersReviewTarget(null)
+            loadAll()
+          }}
+        />
+      )}
 
       {/* Triage Action Modal */}
       {triageTarget && (

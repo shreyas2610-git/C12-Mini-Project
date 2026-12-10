@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Any, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 # ── Lookups ───────────────────────────────────────────────────────────────────
@@ -86,8 +86,10 @@ class ComplaintSummary(BaseModel):
     category_name: str
     severity: str
     level: int
-    priority_score: int
+    priority: Optional[str] = None
+    priority_score: Optional[int] = None
     urgent_flag: bool
+    needs_priority_review: bool = False
     recurring_flag: bool
     escalated_flag: bool
     status: str
@@ -107,6 +109,7 @@ class ComplaintSummary(BaseModel):
     clarification_reply: Optional[str] = None
     clarification_due_at: Optional[datetime] = None
     reopen_count: int
+    version: int = 1
     resolution: Optional[str] = None
     resolution_note: Optional[str] = None
     roles: list[TicketRoleOut] = []
@@ -148,6 +151,7 @@ class ComplaintOut(BaseModel):
     resolution_note: str | None = None
     escalated_flag: bool = False
     recurring_flag: bool = False
+    needs_priority_review: bool = False
     duplicate_of: int | None = None
     version: int = 1
     queue_score: float | None = None
@@ -164,14 +168,50 @@ class ComplaintListResponse(BaseModel):
 # ── Workflow Request Payloads ─────────────────────────────────────────────────
 
 class RoleAssignInput(BaseModel):
-    trade_id: int
+    ticket_role_id: Optional[int] = None
+    trade_id: Optional[int] = None
     vendor_id: int
+
+    @model_validator(mode="after")
+    def _ensure_role_or_trade(self) -> "RoleAssignInput":
+        if self.ticket_role_id is None and self.trade_id is None:
+            raise ValueError("Either ticket_role_id or trade_id must be provided.")
+        return self
 
 
 class AssignRequest(BaseModel):
     version: int
-    priority: str = Field(..., pattern="^(Low|Medium|High|Critical)$")
-    roles: list[RoleAssignInput]
+    priority: Optional[str] = Field(default=None, pattern="^(Low|Medium|High|Critical)$")
+    roles: list[RoleAssignInput] = Field(..., min_length=1)
+
+
+class EligibleVendorOut(BaseModel):
+    vendor_id: int
+    company_name: str
+    active_load: int
+    max_concurrent_jobs: int
+    free_slots: int
+    is_full: bool
+    trades: list[str]
+
+
+class EligibleRoleOut(BaseModel):
+    ticket_role_id: int
+    trade_id: int
+    trade_name: str
+    assigned_vendor_id: Optional[int] = None
+    vendors: list[EligibleVendorOut] = []
+
+
+class EligibleVendorsResponse(BaseModel):
+    complaint_id: int
+    version: int
+    priority: Optional[str] = None
+    category_name: str
+    default_trade_id: Optional[int] = None
+    handled_by_gm: bool = False
+    message: Optional[str] = None
+    roles: list[EligibleRoleOut] = []
 
 
 class PatchAssignmentRequest(BaseModel):
@@ -241,7 +281,7 @@ class DashboardStatsOut(BaseModel):
     verifying_count: int
     disputed_count: int
     breached_count: int
-    zone_id: int
+    zone_id: Optional[int] = None
     zone_name: str
 
 
@@ -280,3 +320,12 @@ class ChangeCategoryRequest(BaseModel):
 
 class AddRoleRequest(BaseModel):
     trade_id: int
+
+
+class ReviewOthersRequest(BaseModel):
+    priority: str = Field(..., pattern="^(Low|Medium|High|Critical)$")
+    resolution_sla_h: int = Field(..., ge=1, le=720)
+    response_sla_h: Optional[int] = Field(default=None, ge=1, le=168)
+    trade_id: Optional[int] = None
+    is_sensitive: bool = False
+    note: Optional[str] = None

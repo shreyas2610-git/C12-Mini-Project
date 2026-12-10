@@ -143,7 +143,33 @@ async function seed() {
         `, [vUid, tr.trade_id]);
       }
     }
-    console.log('✅ 22 Vendors seeded and linked to trades.');
+
+    // Seed an explicit multi-trade vendor (Plumbing + Painting)
+    const multiUidRes = await client.query(`
+      INSERT INTO "user" (role_id, full_name, email, phone, password_hash, auth_provider)
+      VALUES ($1, 'MultiTrade Pros (Plumbing & Painting)', 'vendor_plumbing_painting@society.com', '+91-9876529901', $2, 'password')
+      ON CONFLICT (email) DO UPDATE SET full_name = EXCLUDED.full_name
+      RETURNING user_id;
+    `, [roleMap['Vendor'], PASSWORD_HASH]);
+    const multiUid = multiUidRes.rows[0].user_id;
+    await client.query(`
+      INSERT INTO vendor (vendor_id, company_name, capacity, current_load, max_concurrent_jobs, active_load, is_active)
+      VALUES ($1, 'DualCraft Plumbing & Painting', 5, 0, 5, 0, TRUE)
+      ON CONFLICT (vendor_id) DO UPDATE SET
+        company_name = EXCLUDED.company_name,
+        capacity = EXCLUDED.capacity,
+        max_concurrent_jobs = EXCLUDED.max_concurrent_jobs,
+        is_active = TRUE;
+    `, [multiUid]);
+    const dualTrades = trades.filter(t => t.name === 'Plumbing' || t.name === 'Painting');
+    for (const dt of dualTrades) {
+      await client.query(`
+        INSERT INTO vendor_trade (vendor_id, trade_id)
+        VALUES ($1, $2)
+        ON CONFLICT (vendor_id, trade_id) DO NOTHING;
+      `, [multiUid, dt.trade_id]);
+    }
+    console.log('✅ 22+ Vendors seeded (including multi-trade Plumbing + Painting vendor).');
 
     console.log('--- 4. Seeding Parameters (GM configuration) ---');
     const params = [

@@ -1,4 +1,16 @@
-const BASE = 'http://localhost:8000/api/v1/complaints'
+const API_V1 = 'http://localhost:8000/api/v1'
+const BASE = `${API_V1}/complaints`
+
+export class ZmApiError extends Error {
+  status: number
+  reason?: string
+
+  constructor(status: number, message: string, reason?: string) {
+    super(message)
+    this.status = status
+    this.reason = reason
+  }
+}
 
 function getAuthHeaders() {
   const token = localStorage.getItem('access_token')
@@ -19,7 +31,11 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
 
   if (!res.ok) {
     const errorBody = await res.json().catch(() => ({ detail: 'Network error or invalid response' }))
-    throw new Error(errorBody.detail || `Request failed with status ${res.status}`)
+    const msg =
+      errorBody?.error?.message ||
+      errorBody?.detail ||
+      `Request failed with status ${res.status}`
+    throw new ZmApiError(res.status, msg, errorBody?.error?.reason)
   }
 
   return res.json()
@@ -90,7 +106,7 @@ export interface DashboardStats {
   verifying_count: number
   disputed_count: number
   breached_count: number
-  zone_id: number
+  zone_id: number | null
   zone_name: string
 }
 
@@ -173,14 +189,66 @@ export async function apiCloseDuplicate(
   })
 }
 
+export interface EligibleVendor {
+  vendor_id: number
+  company_name: string
+  active_load: number
+  max_concurrent_jobs: number
+  free_slots: number
+  is_full: boolean
+  trades: string[]
+}
+
+export interface EligibleRole {
+  ticket_role_id: number
+  trade_id: number
+  trade_name: string
+  assigned_vendor_id?: number | null
+  vendors: EligibleVendor[]
+}
+
+export interface EligibleVendorsResponse {
+  complaint_id: number
+  version: number
+  priority?: string | null
+  category_name: string
+  default_trade_id?: number | null
+  handled_by_gm: boolean
+  message?: string | null
+  roles: EligibleRole[]
+}
+
+export interface TradeLookup {
+  trade_id: number
+  name: string
+}
+
+export async function fetchEligibleVendors(complaintId: number): Promise<EligibleVendorsResponse> {
+  return request<EligibleVendorsResponse>(`${BASE}/${complaintId}/eligible-vendors`)
+}
+
+export async function fetchAvailableTrades(): Promise<TradeLookup[]> {
+  return request<TradeLookup[]>(`${API_V1}/trades`)
+}
+
+export async function apiAddTicketRole(
+  complaintId: number,
+  tradeId: number
+): Promise<{ ticket_role_id: number; trade_id: number; trade_name: string; role_status: string; message: string }> {
+  return request(`${BASE}/${complaintId}/roles`, {
+    method: 'POST',
+    body: JSON.stringify({ trade_id: tradeId }),
+  })
+}
+
 export async function apiAssignVendors(
-    id: number,
-    version: number,
-    priority: string,
-    roles: Array<{ trade_id: number; vendor_id: number }>
+  id: number,
+  version: number,
+  priority: string | undefined,
+  roles: Array<{ ticket_role_id?: number; trade_id?: number; vendor_id: number }>
 ): Promise<Complaint> {
   return request<Complaint>(`${BASE}/${id}/assign`, {
-    method: 'POST',
+    method: 'PATCH',
     body: JSON.stringify({ version, priority, roles }),
   })
 }

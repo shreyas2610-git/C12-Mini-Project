@@ -75,8 +75,10 @@ export interface Complaint {
   category_name: string
   severity: string
   level: number
-  priority_score: number
+  priority?: string | null
+  priority_score?: number | null
   urgent_flag: boolean
+  needs_priority_review?: boolean
   recurring_flag: boolean
   escalated_flag: boolean
   status: string
@@ -96,6 +98,7 @@ export interface Complaint {
   clarification_reply?: string | null
   clarification_due_at?: string | null
   reopen_count: number
+  version: number
   resolution?: string | null
   resolution_note?: string | null
   roles: TicketRole[]
@@ -296,6 +299,39 @@ export async function changeCategory(id: number, category_id: number): Promise<v
     const err = await res.json().catch(() => ({ detail: 'Failed to change category' }))
     throw new Error(err.detail ?? 'Failed to change category')
   }
+}
+
+export interface ReviewOthersInput {
+  priority: 'Low' | 'Medium' | 'High' | 'Critical'
+  resolution_sla_h: number
+  response_sla_h?: number | null
+  trade_id?: number | null
+  is_sensitive?: boolean
+  note?: string | null
+}
+
+export async function reviewOthersComplaint(
+  id: number,
+  data: ReviewOthersInput
+): Promise<{
+  complaint_id: number
+  priority: string
+  priority_score: number
+  response_sla_h: number
+  resolution_sla_h: number
+  handler: string
+  message: string
+}> {
+  const res = await fetch(`${BASE}/complaints/${id}/review-others`, {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify(data),
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: 'Failed to review complaint' }))
+    throw new Error(err.detail ?? 'Failed to review complaint')
+  }
+  return res.json()
 }
 
 export async function addTradeRole(id: number, trade_id: number): Promise<void> {

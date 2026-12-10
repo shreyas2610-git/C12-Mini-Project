@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from typing import Any, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 
 from app.api.schemas.complaints import (
     # ZM schemas
@@ -12,6 +12,7 @@ from app.api.schemas.complaints import (
     ConfirmRequest,
     DashboardStatsOut,
     DisputeDecisionRequest,
+    EligibleVendorsResponse,
     EscalateRequest,
     PatchAssignmentRequest,
     ReworkRequest,
@@ -31,15 +32,44 @@ from app.api.schemas.complaints import (
     RejectFixRequest,
     ReplyClarificationRequest,
     RequestClarificationRequest,
+    ReviewOthersRequest,
     RouteRequest,
 )
+from app.api.schemas.gm import (
+    GMAssignPatchRequest,
+    GMDisputeDecisionRequest,
+    GMEscalationDetailOut,
+    GMHistoryOut,
+    GMInternalNoteRequest,
+    GMReopenRequest,
+    GMResolveRequest,
+    GMSendBackRequest,
+)
+from app.api.schemas.vendor import MarkDoneRequest
 from app.auth.dependencies import get_current_user
 from app.auth.scopes import require_role
 from app.core.exceptions import bad_request_exception, forbidden_exception, not_found_exception
+from app.data_access.gm import (
+    get_complaint_history_for_user,
+    gm_add_internal_note,
+    gm_handle_dispute_decision,
+    gm_reassign_vendors,
+    gm_reopen_complaint,
+    gm_resolve_complaint,
+    gm_send_back_to_zm,
+)
+from app.data_access.vendor import (
+    resolve_ticket_role_for_complaint,
+    vendor_accept_job,
+    vendor_add_note,
+    vendor_mark_done,
+    vendor_start_job,
+)
 from app.data_access.complaints import (
     # ZM data access
     get_all_vendors_with_trades,
     get_complaint_by_id,
+    get_eligible_vendors_for_complaint,
     get_zone_complaints,
     get_zone_dashboard_metrics,
     get_zm_queue,
@@ -60,6 +90,7 @@ from app.data_access.complaints import (
     coordinator_confirm_and_route,
     coordinator_hand_off,
     coordinator_request_clarification,
+    coordinator_review_others,
     create_complaint,
     get_complaint_detail,
     list_complaints,
@@ -76,14 +107,14 @@ router = APIRouter()
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
-def _get_effective_zone(current_user: dict[str, Any]) -> int:
-    """Return caller's zone_id, defaulting to 1 for unassigned ZMs in development."""
+def _get_effective_zone(current_user: dict[str, Any]) -> Optional[int]:
+    """Return caller's zone_id (strictly None for unassigned ZMs; default 1 only for GM)."""
     zone_id = current_user.get("zone_id")
     if zone_id is not None:
         return int(zone_id)
-    if current_user.get("role_name") == "ZM":
+    if current_user.get("role_name") == "GM":
         return 1
-    return 1
+    return None
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -170,15 +201,23 @@ async def get_complaints(
     status_filter: Optional[str] = Query(None, alias="status"),
     phase_filter: Optional[str] = Query(None, alias="phase"),
     zone_id: Optional[int] = Query(None),
+    others_pending: Optional[bool] = Query(None),
     user: dict[str, Any] = Depends(get_current_user),
     conn=Depends(get_conn),
 ) -> list[ComplaintSummary]:
     """
     List complaints within caller's scope:
-    - Resident: only complaints raised by caller.
+    - Resident: only complaints raised by caller (priority_score hidden).
     - Coordinator / Staff: all township complaints.
     """
-    raised_by = user["user_id"] if user["role_name"] == "Resident" else None
+    is_resident = user["role_name"] == "Resident"
+    if user["role_name"] == "ZM":
+        zm_zone_id = _get_effective_zone(user)
+        if zm_zone_id is None:
+            return []
+        zone_id = zm_zone_id
+
+    raised_by = user["user_id"] if is_resident else None
     handler = "Coordinator" if user["role_name"] == "Coordinator" and status_filter == "Reported" else None
 
     rows = await list_complaints(
@@ -189,8 +228,26 @@ async def get_complaints(
         phase=phase_filter,
         zone_id=zone_id,
         queue_mode=False,
+        others_pending=others_pending,
     )
+    if is_resident:
+        for r in rows:
+            r["priority_score"] = None
     return [ComplaintSummary(**r) for r in rows]
+
+
+# ── GET /complaints/{id}/history ──────────────────────────────────────────────
+
+@router.get("/{complaint_id}/history", response_model=list[GMHistoryOut], summary="Get full status history timeline")
+async def get_complaint_history(
+    complaint_id: int,
+    user: dict[str, Any] = Depends(get_current_user),
+    conn=Depends(get_conn),
+) -> list[GMHistoryOut]:
+    if user["role_name"] not in ("Resident", "Coordinator", "ZM", "GM"):
+        raise forbidden_exception
+    rows = await get_complaint_history_for_user(conn, complaint_id, user)
+    return [GMHistoryOut(**r) for r in rows]
 
 
 # ── GET /complaints/{id} ──────────────────────────────────────────────────────
@@ -207,6 +264,8 @@ async def get_complaint(
     data = await get_complaint_detail(conn, complaint_id, user_id=user["user_id"], is_resident=is_resident)
     if not data:
         raise not_found_exception(f"Complaint {complaint_id} not found or access denied.")
+    if is_resident:
+        data["priority_score"] = None
     return ComplaintDetail(**data)
 
 
@@ -347,17 +406,56 @@ async def change_category(
     return {"message": "Category updated and SLAs recomputed."}
 
 
-@router.post("/{complaint_id}/roles", summary="Add trade role to ticket")
+@router.post("/{complaint_id}/review-others", summary="Coordinator reviews Other complaint and sets priority & SLA")
+async def review_others_complaint(
+    complaint_id: int,
+    body: ReviewOthersRequest,
+    user: dict[str, Any] = Depends(get_current_user),
+    conn=Depends(get_conn),
+) -> dict[str, Any]:
+    if user["role_name"] not in ("Coordinator", "GM"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
+    result = await coordinator_review_others(
+        conn,
+        complaint_id=complaint_id,
+        user=user,
+        priority=body.priority,
+        resolution_sla_h=body.resolution_sla_h,
+        response_sla_h=body.response_sla_h,
+        trade_id=body.trade_id,
+        is_sensitive=body.is_sensitive,
+        note=body.note,
+    )
+    return {
+        **result,
+        "message": f"Priority ({result['priority']}) and {result['resolution_sla_h']}h SLA assigned; moved to queue.",
+    }
+
+
+@router.get("/{complaint_id}/eligible-vendors", response_model=EligibleVendorsResponse)
+async def get_eligible_vendors(
+    complaint_id: int,
+    current_user: dict[str, Any] = Depends(require_role("ZM")),
+    conn=Depends(get_conn),
+) -> EligibleVendorsResponse:
+    """Return complaint trade roles and eligible active vendors ordered by free slots."""
+    data = await get_eligible_vendors_for_complaint(
+        conn,
+        complaint_id=complaint_id,
+        zm_user_id=current_user["user_id"],
+        zm_zone_id=current_user.get("zone_id"),
+    )
+    return EligibleVendorsResponse(**data)
+
+
+@router.post("/{complaint_id}/roles", summary="Add trade role to ticket (ZM of zone)")
 async def add_role(
     complaint_id: int,
     body: AddRoleRequest,
-    user: dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(require_role("ZM")),
     conn=Depends(get_conn),
-) -> dict[str, str]:
-    if user["role_name"] not in ("Coordinator", "ZM", "GM"):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
-    await add_ticket_role(conn, complaint_id, user, body.trade_id)
-    return {"message": "Trade role added to complaint."}
+) -> dict[str, Any]:
+    return await add_ticket_role(conn, complaint_id, user, body.trade_id)
 
 
 # ── Coordinator: close-duplicate ──────────────────────────────────────────────
@@ -437,26 +535,73 @@ async def zm_confirm_endpoint(
     return ComplaintOut(**updated)
 
 
-# ── POST /complaints/{id}/send-back (T12 / T13) ──────────────────────────────
+# ── POST /complaints/{id}/send-back (ZM T12/T13 OR GM Send Back to ZM) ───────
 
-@router.post("/{complaint_id}/send-back", response_model=ComplaintOut)
+@router.post("/{complaint_id}/send-back")
 async def send_back(
     complaint_id: int,
-    payload: SendBackRequest,
-    current_user: dict = Depends(require_role("ZM")),
+    raw_body: dict[str, Any] = Body(...),
+    current_user: dict = Depends(require_role("ZM", "GM")),
     conn=Depends(get_conn),
-) -> ComplaintOut:
+) -> dict[str, Any]:
+    role = current_user.get("role_name")
+    if role == "GM":
+        gm_payload = GMSendBackRequest(**raw_body)
+        return await gm_send_back_to_zm(
+            conn,
+            complaint_id=complaint_id,
+            gm_user_id=current_user["user_id"],
+            reason=gm_payload.reason,
+            expected_version=gm_payload.version,
+        )
+
+    zm_payload = SendBackRequest(**raw_body)
     zone_id = _get_effective_zone(current_user)
     updated = await zm_send_back(
         conn,
         complaint_id=complaint_id,
-        current_version=payload.version,
-        reason_code=payload.reason_code,
-        reason=payload.reason,
+        current_version=zm_payload.version,
+        reason_code=zm_payload.reason_code,
+        reason=zm_payload.reason,
         user_id=current_user["user_id"],
         zone_id=zone_id,
     )
-    return ComplaintOut(**updated)
+    return ComplaintOut(**updated).model_dump()
+
+
+# ── PATCH /complaints/{id}/assign (GM Direct Reassign OR ZM Reassign) ─────────
+
+@router.patch("/{complaint_id}/assign")
+async def patch_assign(
+    complaint_id: int,
+    payload: GMAssignPatchRequest,
+    current_user: dict = Depends(require_role("GM", "ZM")),
+    conn=Depends(get_conn),
+) -> dict[str, Any]:
+    roles_dicts = [r.model_dump() for r in payload.roles]
+    if current_user.get("role_name") == "GM":
+        return await gm_reassign_vendors(
+            conn,
+            complaint_id=complaint_id,
+            gm_user_id=current_user["user_id"],
+            current_version=payload.version,
+            roles_input=roles_dicts,
+            priority=payload.priority,
+            due_at=payload.due_at,
+            reason=payload.reason,
+        )
+
+    zone_id = current_user.get("zone_id")
+    updated = await zm_assign_vendors(
+        conn,
+        complaint_id=complaint_id,
+        current_version=payload.version,
+        priority=payload.priority,
+        roles_input=roles_dicts,
+        user_id=current_user["user_id"],
+        zone_id=zone_id,
+    )
+    return ComplaintOut(**updated).model_dump()
 
 
 # ── POST /complaints/{id}/assign (T15) ───────────────────────────────────────
@@ -465,11 +610,11 @@ async def send_back(
 async def assign(
     complaint_id: int,
     payload: AssignRequest,
-    current_user: dict = Depends(require_role("ZM", "Coordinator")),
+    current_user: dict = Depends(require_role("ZM")),
     conn=Depends(get_conn),
 ) -> ComplaintOut:
-    zone_id = _get_effective_zone(current_user)
-    roles_dicts = [{"trade_id": r.trade_id, "vendor_id": r.vendor_id} for r in payload.roles]
+    zone_id = current_user.get("zone_id")
+    roles_dicts = [r.model_dump() for r in payload.roles]
     updated = await zm_assign_vendors(
         conn,
         complaint_id=complaint_id,
@@ -565,3 +710,128 @@ async def escalate(
         zone_id=zone_id,
     )
     return ComplaintOut(**updated)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# GM Escalation Desk Write Actions (Part A — E5 Enforced)
+# ══════════════════════════════════════════════════════════════════════════════
+
+@router.post("/{complaint_id}/resolve", response_model=GMEscalationDetailOut)
+async def gm_resolve(
+    complaint_id: int,
+    payload: GMResolveRequest,
+    current_user: dict = Depends(require_role("GM")),
+    conn=Depends(get_conn),
+) -> GMEscalationDetailOut:
+    data = await gm_resolve_complaint(
+        conn,
+        complaint_id=complaint_id,
+        gm_user_id=current_user["user_id"],
+        resolution=payload.resolution,
+        note=payload.note,
+        expected_version=payload.version,
+        duplicate_of=payload.duplicate_of,
+    )
+    return GMEscalationDetailOut(**data)
+
+
+@router.post("/{complaint_id}/reopen", response_model=GMEscalationDetailOut)
+async def gm_reopen(
+    complaint_id: int,
+    payload: GMReopenRequest,
+    current_user: dict = Depends(require_role("GM")),
+    conn=Depends(get_conn),
+) -> GMEscalationDetailOut:
+    data = await gm_reopen_complaint(
+        conn,
+        complaint_id=complaint_id,
+        gm_user_id=current_user["user_id"],
+        reason=payload.reason,
+        expected_version=payload.version,
+    )
+    return GMEscalationDetailOut(**data)
+
+
+@router.post("/{complaint_id}/dispute/decision", response_model=GMEscalationDetailOut)
+async def gm_dispute_decision(
+    complaint_id: int,
+    payload: GMDisputeDecisionRequest,
+    current_user: dict = Depends(require_role("GM")),
+    conn=Depends(get_conn),
+) -> GMEscalationDetailOut:
+    data = await gm_handle_dispute_decision(
+        conn,
+        complaint_id=complaint_id,
+        gm_user_id=current_user["user_id"],
+        decision=payload.decision,
+        reason=payload.reason,
+        expected_version=payload.version,
+    )
+    return GMEscalationDetailOut(**data)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Shared Complaint-Scoped Notes (GM Handle Personally OR Vendor Progress Note)
+# & Vendor Complaint Action Aliases (/complaints/{id}/accept|start|done)
+# ══════════════════════════════════════════════════════════════════════════════
+
+@router.post("/{complaint_id}/notes")
+async def complaint_add_note(
+    complaint_id: int,
+    raw_body: dict[str, Any] = Body(...),
+    current_user: dict = Depends(require_role("GM", "Vendor")),
+    conn=Depends(get_conn),
+) -> dict[str, Any]:
+    if current_user["role_name"] == "GM":
+        gm_req = GMInternalNoteRequest(**raw_body)
+        return await gm_add_internal_note(
+            conn,
+            complaint_id=complaint_id,
+            gm_user_id=current_user["user_id"],
+            note=gm_req.note,
+            expected_version=gm_req.version,
+        )
+
+    vendor_id = int(current_user["user_id"])
+    tr_id = await resolve_ticket_role_for_complaint(conn, vendor_id, complaint_id)
+    return await vendor_add_note(conn, vendor_id, tr_id, raw_body.get("note"))
+
+
+@router.post("/{complaint_id}/accept")
+async def vendor_accept_by_complaint(
+    complaint_id: int,
+    current_user: dict = Depends(require_role("Vendor")),
+    conn=Depends(get_conn),
+) -> dict[str, Any]:
+    vendor_id = int(current_user["user_id"])
+    tr_id = await resolve_ticket_role_for_complaint(conn, vendor_id, complaint_id)
+    return await vendor_accept_job(conn, vendor_id, tr_id)
+
+
+@router.post("/{complaint_id}/start")
+async def vendor_start_by_complaint(
+    complaint_id: int,
+    current_user: dict = Depends(require_role("Vendor")),
+    conn=Depends(get_conn),
+) -> dict[str, Any]:
+    vendor_id = int(current_user["user_id"])
+    tr_id = await resolve_ticket_role_for_complaint(conn, vendor_id, complaint_id)
+    return await vendor_start_job(conn, vendor_id, tr_id)
+
+
+@router.post("/{complaint_id}/done")
+async def vendor_done_by_complaint(
+    complaint_id: int,
+    body: MarkDoneRequest = Body(default_factory=MarkDoneRequest),
+    current_user: dict = Depends(require_role("Vendor")),
+    conn=Depends(get_conn),
+) -> dict[str, Any]:
+    vendor_id = int(current_user["user_id"])
+    tr_id = await resolve_ticket_role_for_complaint(conn, vendor_id, complaint_id)
+    return await vendor_mark_done(
+        conn,
+        vendor_id,
+        tr_id,
+        body.note,
+        body.attachment_url or body.attachment,
+    )

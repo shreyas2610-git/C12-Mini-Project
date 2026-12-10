@@ -120,8 +120,8 @@ async def create_user_vendor(
 
         await conn.execute(
             """
-            INSERT INTO vendor (vendor_id, company_name, capacity, current_load)
-            VALUES ($1, $2, $3, 0)
+            INSERT INTO vendor (vendor_id, company_name, capacity, current_load, max_concurrent_jobs, active_load)
+            VALUES ($1, $2, $3, 0, $3, 0)
             """,
             user_id,
             data.company_name,

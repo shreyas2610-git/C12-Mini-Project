@@ -325,10 +325,14 @@ export function ResidentDashboard({ user, onNavigate }: ResidentDashboardProps) 
                         {c.status !== 'Closed' && (
                           <>
                             <span>•</span>
-                            <SlaBadge
-                              dueAt={c.status === 'Reported' ? c.response_due_at : c.resolution_due_at}
-                              labelPrefix={c.status === 'Reported' ? 'Response due' : 'Target'}
-                            />
+                            {c.needs_priority_review ? (
+                              <span className="text-amber-700 font-medium">SLA: Pending review</span>
+                            ) : (
+                              <SlaBadge
+                                dueAt={c.status === 'Reported' ? c.response_due_at : c.resolution_due_at}
+                                labelPrefix={c.status === 'Reported' ? 'Response due' : 'Target'}
+                              />
+                            )}
                           </>
                         )}
                       </div>
@@ -362,10 +366,6 @@ export function ResidentDashboard({ user, onNavigate }: ResidentDashboardProps) 
                           {c.phase ? ` (${c.phase})` : ''}
                         </span>
                       )}
-
-                      <div className="text-[11px] text-gray-500">
-                        Score: <span className="font-bold text-indigo-700">{c.priority_score} pts</span>
-                      </div>
                     </div>
                   </div>
                 )

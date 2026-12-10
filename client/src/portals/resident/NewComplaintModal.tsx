@@ -21,6 +21,7 @@ export function NewComplaintModal({ userProfile, onClose, onSuccess }: NewCompla
   const [loadingLookups, setLoadingLookups] = useState(true)
 
   // Form state
+  const [issueMode, setIssueMode] = useState<'CATEGORY' | 'OTHER'>('CATEGORY')
   const [categoryId, setCategoryId] = useState<number | ''>('')
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -43,19 +44,26 @@ export function NewComplaintModal({ userProfile, onClose, onSuccess }: NewCompla
       .finally(() => setLoadingLookups(false))
   }, [])
 
-  const selectedCategory = categories.find((c) => c.category_id === Number(categoryId))
-
-  // Calculate live preview score: severity points + urgent boost
-  const previewScore = selectedCategory
-    ? selectedCategory.severity_points + (urgent ? 15 : 0)
-    : 0
+  const otherCategory = categories.find(
+    (c) => c.name.trim().toLowerCase() === 'other' || c.name.trim().toLowerCase() === 'others'
+  )
+  const standardCategories = categories.filter(
+    (c) => c.category_id !== otherCategory?.category_id
+  )
+  const effectiveCategoryId =
+    issueMode === 'OTHER' ? (otherCategory?.category_id ?? '') : categoryId
+  const selectedCategory = categories.find((c) => c.category_id === Number(effectiveCategoryId))
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
 
-    if (!categoryId) {
-      setError('Please choose a complaint category.')
+    if (!effectiveCategoryId) {
+      setError(
+        issueMode === 'OTHER'
+          ? 'Others category is currently unavailable.'
+          : 'Please choose a complaint category or select Others.'
+      )
       return
     }
     if (!description.trim()) {
@@ -70,7 +78,7 @@ export function NewComplaintModal({ userProfile, onClose, onSuccess }: NewCompla
     setSubmitting(true)
     try {
       const res = await createComplaint({
-        category_id: Number(categoryId),
+        category_id: Number(effectiveCategoryId),
         title: title.trim() || undefined,
         description: description.trim(),
         location_type: locationType,
@@ -176,31 +184,67 @@ export function NewComplaintModal({ userProfile, onClose, onSuccess }: NewCompla
             )}
           </div>
 
-          {/* Category Dropdown */}
+          {/* Category / Others Section */}
           <div>
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold uppercase tracking-wider text-gray-600">
-                Complaint Category <span className="text-red-500">*</span>
+                Complaint Type <span className="text-red-500">*</span>
               </label>
-              {selectedCategory && (
+              {issueMode === 'CATEGORY' && selectedCategory && (
                 <span className="text-xs text-indigo-600 font-medium">
-                  Trade: {selectedCategory.trade_name || 'Direct to GM (Sensitive)'}
+                  Trade: {selectedCategory.trade_name || (selectedCategory.is_sensitive ? 'Direct to GM (Sensitive)' : 'Assigned on Triage')}
                 </span>
               )}
             </div>
-            <select
-              value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value === '' ? '' : Number(e.target.value))}
-              disabled={loadingLookups}
-              className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-            >
-              <option value="">Choose a category…</option>
-              {categories.map((c) => (
-                <option key={c.category_id} value={c.category_id}>
-                  [{c.severity}] {c.name} — SLA: {c.resolution_sla_h}h (Lvl {c.level})
-                </option>
-              ))}
-            </select>
+
+            <div className="mt-2 grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setIssueMode('CATEGORY')}
+                className={`rounded-xl border px-3.5 py-2.5 text-left transition ${
+                  issueMode === 'CATEGORY'
+                    ? 'border-indigo-600 bg-indigo-50/50 text-indigo-900 ring-2 ring-indigo-600/20'
+                    : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+                }`}
+              >
+                <div className="text-sm font-semibold">Standard Category</div>
+                <div className="text-xs text-gray-500">Pick from predefined society issues</div>
+              </button>
+
+              <button
+                type="button"
+                disabled={!otherCategory && !loadingLookups}
+                onClick={() => setIssueMode('OTHER')}
+                className={`rounded-xl border px-3.5 py-2.5 text-left transition disabled:opacity-50 ${
+                  issueMode === 'OTHER'
+                    ? 'border-indigo-600 bg-indigo-50/50 text-indigo-900 ring-2 ring-indigo-600/20'
+                    : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+                }`}
+              >
+                <div className="text-sm font-semibold">Others</div>
+                <div className="text-xs text-gray-500">Issue not listed in categories</div>
+              </button>
+            </div>
+
+            {issueMode === 'CATEGORY' ? (
+              <select
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value === '' ? '' : Number(e.target.value))}
+                disabled={loadingLookups}
+                className="mt-2.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              >
+                <option value="">Choose a category…</option>
+                {standardCategories.map((c) => (
+                  <option key={c.category_id} value={c.category_id}>
+                    {c.name} — SLA: {c.resolution_sla_h}h
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <div className="mt-2.5 rounded-xl border border-indigo-100 bg-indigo-50/40 px-3.5 py-2.5 text-xs text-indigo-900">
+                Describe your issue below. The Helpdesk Coordinator will review it, assign the resolution SLA, and route it to the right team.
+              </div>
+            )}
           </div>
 
           {/* Title */}
@@ -212,7 +256,13 @@ export function NewComplaintModal({ userProfile, onClose, onSuccess }: NewCompla
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder={selectedCategory ? selectedCategory.name : 'e.g. Water leaking in master bathroom'}
+              placeholder={
+                issueMode === 'OTHER'
+                  ? 'e.g. Visitor parking boom barrier not opening'
+                  : selectedCategory
+                    ? selectedCategory.name
+                    : 'e.g. Water leaking in master bathroom'
+              }
               className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
           </div>
@@ -243,9 +293,9 @@ export function NewComplaintModal({ userProfile, onClose, onSuccess }: NewCompla
               />
               <label htmlFor="urgent-check" className="text-xs text-amber-900 leading-snug cursor-pointer">
                 <span className="font-bold flex items-center gap-1 text-amber-800">
-                  <Zap className="h-3.5 w-3.5 fill-amber-500 text-amber-500" /> Mark as Urgent (+15 Pts)
+                  <Zap className="h-3.5 w-3.5 fill-amber-500 text-amber-500" /> Mark as Urgent
                 </span>
-                Immediate safety hazard or emergency requiring priority triage.
+                Immediate safety hazard or emergency requiring priority attention.
               </label>
             </div>
 
@@ -267,18 +317,30 @@ export function NewComplaintModal({ userProfile, onClose, onSuccess }: NewCompla
             </div>
           </div>
 
-          {/* Live Preview Box */}
+          {/* Live Status & SLA Preview Box (Priority score hidden from residents) */}
           {selectedCategory && (
-            <div className="flex items-center justify-between rounded-xl bg-gray-50 px-4 py-3 text-xs ring-1 ring-gray-200">
-              <div className="flex items-center gap-2 text-gray-600">
-                <Clock className="h-4 w-4 text-indigo-600" />
-                <span>Response SLA: <strong>{selectedCategory.response_sla_h}h</strong></span>
-                <span className="text-gray-300">•</span>
-                <span>Resolution SLA: <strong>{selectedCategory.resolution_sla_h}h</strong></span>
-              </div>
-              <div className="text-right">
-                <span className="text-gray-500">Initial Priority Score:</span>{' '}
-                <span className="font-bold text-indigo-700 text-sm">{previewScore} pts</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-gray-50 px-4 py-3 text-xs ring-1 ring-gray-200">
+              {issueMode === 'OTHER' ? (
+                <div className="flex items-center gap-2 text-gray-600">
+                  <Clock className="h-4 w-4 text-indigo-600" />
+                  <span>
+                    Status: <strong>Reported</strong>
+                  </span>
+                  <span className="text-gray-300">•</span>
+                  <span>
+                    SLA: <strong>Assigned after Coordinator review</strong>
+                  </span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 text-gray-600">
+                  <Clock className="h-4 w-4 text-indigo-600" />
+                  <span>Response SLA: <strong>{selectedCategory.response_sla_h}h</strong></span>
+                  <span className="text-gray-300">•</span>
+                  <span>Resolution SLA: <strong>{selectedCategory.resolution_sla_h}h</strong></span>
+                </div>
+              )}
+              <div className="text-right text-gray-500">
+                Initial Status: <strong className="text-indigo-700">Reported</strong>
               </div>
             </div>
           )}

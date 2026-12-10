@@ -60,7 +60,8 @@ FROM (VALUES
   ('Paint touch-up or damp marks',                 'Low',      1, 12, 12, 120, FALSE, 'Painting'),
   ('Security concern or theft',                    'Critical', 5, 60, 1,   4, TRUE,  NULL),
   ('Harassment or staff misconduct',               'High',     4, 48, 2,  12, TRUE,  NULL),
-  ('Gas leak or fire alarm',                       'Critical', 5, 60, 1,   4, FALSE, 'Fire & Gas Safety')
+  ('Gas leak or fire alarm',                       'Critical', 5, 60, 1,   4, FALSE, 'Fire & Gas Safety'),
+  ('Other',                                        'Low',      1, 12, 4,  72, FALSE, NULL)
 ) AS c(name, severity, lvl, pts, resp_sla, res_sla, is_sens, trade_name)
 LEFT JOIN trade t ON t.name = c.trade_name
 ON CONFLICT (name) DO UPDATE SET
