@@ -55,15 +55,7 @@ async def create_user_resident(
     data: RegisterRequest,
     password_hash: str,
 ) -> int:
-    """
-    Insert a new Resident user inside a single transaction.
-
-    Steps:
-    1. INSERT into "user"
-    2. INSERT into resident (resident_id, flat_id)
-
-    Returns the new user_id.
-    """
+    """Insert a new Resident user and linked resident row atomically."""
     async with conn.transaction():
         user_id: int = await conn.fetchval(
             """
@@ -93,16 +85,7 @@ async def create_user_vendor(
     data: RegisterRequest,
     password_hash: str,
 ) -> int:
-    """
-    Insert a new Vendor user inside a single transaction.
-
-    Steps:
-    1. INSERT into "user"
-    2. INSERT into vendor (vendor_id, company_name, capacity)
-    3. INSERT into vendor_trade for every trade_id in data.trade_ids
-
-    Returns the new user_id.
-    """
+    """Insert a new Vendor user, vendor profile, and trade links atomically."""
     async with conn.transaction():
         user_id: int = await conn.fetchval(
             """
@@ -128,7 +111,6 @@ async def create_user_vendor(
             data.capacity,
         )
 
-        # Bulk-insert vendor_trade rows
         await conn.executemany(
             "INSERT INTO vendor_trade (vendor_id, trade_id) VALUES ($1, $2)",
             [(user_id, tid) for tid in (data.trade_ids or [])],
