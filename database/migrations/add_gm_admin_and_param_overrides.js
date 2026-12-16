@@ -58,10 +58,10 @@ async function run() {
     `);
 
     await client.query('COMMIT');
-    console.log('✅ GM Admin & parameter_override migration applied successfully.');
+    console.log('[OK] GM Admin & parameter_override migration applied successfully.');
   } catch (err) {
     await client.query('ROLLBACK');
-    console.error('❌ Migration failed:', err.message);
+    console.error('[ERROR] Migration failed:', err.message);
     process.exit(1);
   } finally {
     client.release();

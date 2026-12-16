@@ -19,6 +19,7 @@ import {
   Flame,
   ArrowUpRight,
   ShieldAlert,
+  MapPin,
 } from 'lucide-react'
 import { clearSession, UserSession } from '../../session/useSession'
 import {
@@ -517,8 +518,8 @@ export function ZoneManagerDashboard({ user, onNavigate }: ZMDashboardProps) {
                           </h4>
 
                           <div className="flex items-center gap-3 text-xs text-slate-500">
-                            <span>
-                              📍{' '}
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin className="h-3.5 w-3.5 text-slate-400" />
                               {item.location_type === 'Flat'
                                 ? `Tower ${item.tower_name || ''} - Flat ${item.flat_number || ''}`
                                 : `Common Area: ${item.common_area_name || ''}`}

@@ -57,17 +57,17 @@ async function main() {
     });
 
     try {
-        console.log('⏳  Connecting to Neon PostgreSQL …');
+        console.log('Connecting to Neon PostgreSQL...');
         await client.connect();
-        console.log('✅  Connected.\n');
+        console.log('[OK] Connected.\n');
 
-        console.log('🧹  Resetting existing schema …');
+        console.log('Resetting existing schema...');
         await client.query(RESET_SQL);
-        console.log('✅  Reset complete.\n');
+        console.log('[OK] Reset complete.\n');
 
-        console.log('⏳  Running schema.sql …');
+        console.log('Running schema.sql...');
         await client.query(sql);
-        console.log('✅  Schema created successfully!\n');
+        console.log('[OK] Schema created successfully!\n');
 
         // Quick verification
         const res = await client.query(`
@@ -76,14 +76,14 @@ async function main() {
             WHERE  table_schema = 'public'
             ORDER  BY table_name;
         `);
-        console.log(`📊  Tables created (${res.rows.length}):`);
+        console.log(`Tables created (${res.rows.length}):`);
         res.rows.forEach((r, i) => console.log(`    ${i + 1}. ${r.table_name}`));
     } catch (err) {
-        console.error('❌  Error:', err.message);
+        console.error('[ERROR]', err.message);
         process.exit(1);
     } finally {
         await client.end();
-        console.log('\n🔌  Connection closed.');
+        console.log('\nConnection closed.');
     }
 }
 

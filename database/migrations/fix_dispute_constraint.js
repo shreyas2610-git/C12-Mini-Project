@@ -24,7 +24,7 @@ async function run() {
     `);
 
     await client.query('COMMIT');
-    console.log('✅ Constraint i1_resolution_closed updated successfully!');
+    console.log('[OK] Constraint i1_resolution_closed updated successfully!');
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('Migration failed:', err);

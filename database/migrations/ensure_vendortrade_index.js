@@ -23,9 +23,9 @@ async function run() {
       CREATE INDEX IF NOT EXISTS idx_vendortrade_ranked
         ON vendor_trade (trade_id, vendor_id);
     `);
-    console.log('✅ Index idx_vendortrade_ranked on vendor_trade(trade_id, vendor_id) verified.');
+    console.log('[OK] Index idx_vendortrade_ranked on vendor_trade(trade_id, vendor_id) verified.');
   } catch (err) {
-    console.error('❌ Migration failed:', err.message);
+    console.error('[ERROR] Migration failed:', err.message);
     process.exit(1);
   } finally {
     client.release();

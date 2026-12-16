@@ -27,7 +27,7 @@ async function seed() {
     console.log('--- 1. Applying seed_all.sql (Trades, Categories, Common Areas, Actions, Permissions, Transitions) ---');
     const sqlAll = fs.readFileSync(path.join(__dirname, 'seed_all.sql'), 'utf-8');
     await client.query(sqlAll);
-    console.log('✅ Applied seed_all.sql');
+    console.log('[OK] Applied seed_all.sql');
 
     // Add priority_score column if not present
     await client.query(`
@@ -107,7 +107,7 @@ async function seed() {
         ON CONFLICT (resident_id) DO UPDATE SET flat_id = EXCLUDED.flat_id;
       `, [uid, res.flat_id]);
     }
-    console.log('✅ Staff and Residents seeded.');
+    console.log('[OK] Staff and Residents seeded.');
 
     console.log('--- 3. Seeding 22 Vendors (2 per trade across all 11 trades) ---');
     const trades = (await client.query('SELECT trade_id, name FROM trade ORDER BY trade_id')).rows;
@@ -169,7 +169,7 @@ async function seed() {
         ON CONFLICT (vendor_id, trade_id) DO NOTHING;
       `, [multiUid, dt.trade_id]);
     }
-    console.log('✅ 22+ Vendors seeded (including multi-trade Plumbing + Painting vendor).');
+    console.log('[OK] 22+ Vendors seeded (including multi-trade Plumbing + Painting vendor).');
 
     console.log('--- 4. Seeding Parameters (GM configuration) ---');
     const params = [
@@ -200,7 +200,7 @@ async function seed() {
           updated_at = NOW();
       `, [p.key, p.val, p.desc, gmUserId]);
     }
-    console.log('✅ 14 Parameters seeded.');
+    console.log('[OK] 14 Parameters seeded.');
 
     console.log('--- 5. Seeding 20 Sample Complaints with Priority Calculations ---');
     // Clear existing sample complaints if any
@@ -350,7 +350,7 @@ async function seed() {
         `, [cid, cat.default_trade_id, vendorId, roleStatus]);
       }
     }
-    console.log('✅ 20 Sample Complaints with Priority Scores and Ticket Roles seeded.');
+    console.log('[OK] 20 Sample Complaints with Priority Scores and Ticket Roles seeded.');
 
     console.log('\n--- VERIFICATION SUMMARY ---');
     const counts = [
@@ -363,7 +363,7 @@ async function seed() {
     }
 
   } catch (err) {
-    console.error('❌ Seeding error:', err.message);
+    console.error('[ERROR] Seeding error:', err.message);
     process.exit(1);
   } finally {
     if (client) await client.end();

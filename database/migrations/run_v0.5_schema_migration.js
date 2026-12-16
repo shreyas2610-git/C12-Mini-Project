@@ -66,9 +66,9 @@ async function runMigration() {
   try {
     console.log('Running v0.5 DDL migration...');
     await client.query(DDL);
-    console.log('✅ v0.5 DDL migration completed successfully!');
+    console.log('[OK] v0.5 DDL migration completed successfully!');
   } catch (err) {
-    console.error('❌ Migration failed:', err.message);
+    console.error('[ERROR] Migration failed:', err.message);
     process.exit(1);
   } finally {
     if (client) await client.end();

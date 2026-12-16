@@ -50,9 +50,9 @@ async function seed() {
     await client.connect();
     console.log('Seeding lookup tables (zones, towers, flats, trades)...');
     await client.query(SEED_SQL);
-    console.log('✅ Seed completed successfully.');
+    console.log('[OK] Seed completed successfully.');
   } catch (err) {
-    console.error('❌ Seed failed:', err.message);
+    console.error('[ERROR] Seed failed:', err.message);
     process.exit(1);
   } finally {
     await client.end();

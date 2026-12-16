@@ -34,10 +34,10 @@ async function run() {
     `)
 
     await client.query('COMMIT')
-    console.log('✅  vendor_note table created (or already exists).')
+    console.log('[OK] vendor_note table created (or already exists).')
   } catch (err) {
     await client.query('ROLLBACK')
-    console.error('❌  Migration failed:', err.message)
+    console.error('[ERROR] Migration failed:', err.message)
     process.exit(1)
   } finally {
     client.release()
