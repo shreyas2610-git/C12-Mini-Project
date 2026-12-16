@@ -266,9 +266,7 @@ export function TriageActionModal({
           </button>
         </div>
 
-        {/* Tab Forms */}
         <div className="mt-4">
-          {/* TAB 1: Confirm & Route */}
           {tab === 'CONFIRM_ROUTE' && (
             <div className="space-y-4">
               <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-3.5 text-xs text-indigo-900">
@@ -311,7 +309,6 @@ export function TriageActionModal({
             </div>
           )}
 
-          {/* TAB 1B: Hand Off to ZM/GM (no confirmation) */}
           {tab === 'HAND_OFF' && (
             <div className="space-y-4">
               <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-3.5 text-xs text-indigo-900">
@@ -355,7 +352,6 @@ export function TriageActionModal({
             </div>
           )}
 
-          {/* TAB 2: Request Clarification */}
           {tab === 'CLARIFY' && (
             <div className="space-y-4">
               <div className="rounded-xl border border-amber-100 bg-amber-50/50 p-3.5 text-xs text-amber-900">
@@ -384,7 +380,6 @@ export function TriageActionModal({
             </div>
           )}
 
-          {/* TAB 3: Change Category */}
           {tab === 'CATEGORY' && (
             <div className="space-y-4">
               <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-3.5 text-xs text-blue-900">
@@ -424,7 +419,6 @@ export function TriageActionModal({
             </div>
           )}
 
-          {/* TAB 4: Mark Invalid */}
           {tab === 'INVALID' && (
             <div className="space-y-4">
               <div className="rounded-xl border border-red-100 bg-red-50/50 p-3.5 text-xs text-red-900">
@@ -453,7 +447,6 @@ export function TriageActionModal({
             </div>
           )}
 
-          {/* TAB 5: Mark Duplicate */}
           {tab === 'DUPLICATE' && (
             <div className="space-y-4">
               <div className="rounded-xl border border-gray-200 bg-gray-50 p-3.5 text-xs text-gray-700">

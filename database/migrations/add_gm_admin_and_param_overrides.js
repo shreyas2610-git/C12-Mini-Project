@@ -21,7 +21,6 @@ async function run() {
   try {
     await client.query('BEGIN');
 
-    // 1. Per-category parameter overrides (tracks updated_by and updated_at)
     await client.query(`
       CREATE TABLE IF NOT EXISTS parameter_override (
         override_id  SERIAL       PRIMARY KEY,
@@ -39,7 +38,7 @@ async function run() {
         ON parameter_override (param_key, category_id);
     `);
 
-    // 2. Backfill vendor capacity/active_load defaults where null
+    // Backfill legacy vendor rows so capacity checks never read NULL limits or loads.
     await client.query(`
       UPDATE vendor
       SET
@@ -48,7 +47,7 @@ async function run() {
       WHERE max_concurrent_jobs IS NULL OR active_load IS NULL;
     `);
 
-    // 3. Sync zone zm_user_id and zone_manager_id
+    // Keep legacy zone_manager_id synchronized with zm_user_id for backward compatibility.
     await client.query(`
       UPDATE zone
       SET

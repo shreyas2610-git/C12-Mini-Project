@@ -61,14 +61,12 @@ async def register(body: RegisterRequest, conn=Depends(get_conn)) -> TokenRespon
     Issues a TokenResponse immediately after successful creation.
     """
 
-    # ── 1. Resolve role ───────────────────────────────────────────────────────
     role = await get_role_by_id(conn, body.role_id)
     if role is None:
         raise not_found_exception(f"Role with id={body.role_id} not found.")
 
     role_name: str = role["name"]
 
-    # ── 2. Role-specific field validation ─────────────────────────────────────
     if role_name == "Resident":
         if body.flat_id is None:
             raise bad_request_exception("flat_id is required for Resident registration.")
@@ -93,15 +91,13 @@ async def register(body: RegisterRequest, conn=Depends(get_conn)) -> TokenRespon
         if not all_valid:
             raise bad_request_exception("One or more trade_ids do not exist.")
 
-    # ── 3. Email uniqueness check ─────────────────────────────────────────────
     existing = await get_user_by_email(conn, body.email)
     if existing is not None:
         raise conflict_exception(f"Email '{body.email}' is already registered.")
 
-    # ── 4. Hash password ──────────────────────────────────────────────────────
     password_hash = hash_password(body.password)
 
-    # ── 5. Persist (single transaction per helper) ────────────────────────────
+    # Each create_user_* helper wraps user and role-subtype inserts in one transaction.
     if role_name == "Resident":
         user_id = await create_user_resident(conn, body, password_hash)
     elif role_name == "Vendor":
@@ -109,7 +105,6 @@ async def register(body: RegisterRequest, conn=Depends(get_conn)) -> TokenRespon
     else:
         user_id = await create_user_basic(conn, body, password_hash)
 
-    # ── 6. Issue tokens ───────────────────────────────────────────────────────
     return _build_token_response(user_id, body.full_name, role_name)
 
 

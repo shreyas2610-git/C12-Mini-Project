@@ -133,8 +133,6 @@ export function CoordinatorDashboard({ user, onNavigate }: CoordinatorDashboardP
   const sensitiveCount = zoneScoped.filter(isSensitive).length
   const totalTownshipCount = zoneScoped.length
 
-  // Filter Pipeline:
-  // 1. View Mode Tab
   let filtered = zoneScoped
   if (viewMode === 'QUEUE') {
     filtered = zoneScoped.filter((c) => c.status === 'Reported' && !c.needs_priority_review)
@@ -152,7 +150,6 @@ export function CoordinatorDashboard({ user, onNavigate }: CoordinatorDashboardP
     filtered = zoneScoped.filter(isSensitive)
   }
 
-  // 2. Dropdowns (Category, Status, Level)
   filtered = filtered.filter((c) => {
     if (categoryFilter !== 'ALL' && c.category_id !== categoryFilter) return false
     if (statusFilter !== 'ALL' && c.status !== statusFilter) return false
@@ -160,8 +157,7 @@ export function CoordinatorDashboard({ user, onNavigate }: CoordinatorDashboardP
     return true
   })
 
-  // 3. Search Filter & Sort:
-  // Others tab sorts by latest submitted; all other tabs sort by priority_score DESC
+  // Others tab sorts newest-first for intake review; prioritized queues sort by priority_score DESC.
   const displayed = filtered
     .filter((c) => {
       if (!search.trim()) return true
@@ -238,7 +234,6 @@ export function CoordinatorDashboard({ user, onNavigate }: CoordinatorDashboardP
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
         {/* Metric Cards (Clickable) */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {/* 1. Triage Queue */}
           <div
             onClick={() => setViewMode('QUEUE')}
             className={`cursor-pointer rounded-2xl border p-4 shadow-xs transition hover:shadow-sm ${
@@ -257,7 +252,6 @@ export function CoordinatorDashboard({ user, onNavigate }: CoordinatorDashboardP
             <div className="mt-0.5 text-[11px] text-amber-700 font-medium">Ready for triage & routing</div>
           </div>
 
-          {/* 2. Others Review */}
           <div
             onClick={() => setViewMode('OTHERS')}
             className={`cursor-pointer rounded-2xl border p-4 shadow-xs transition hover:shadow-sm ${
@@ -276,7 +270,6 @@ export function CoordinatorDashboard({ user, onNavigate }: CoordinatorDashboardP
             <div className="mt-0.5 text-[11px] text-teal-700 font-medium">Needs priority & SLA</div>
           </div>
 
-          {/* 2. Urgent / Critical */}
           <div
             onClick={() => setViewMode('URGENT')}
             className={`cursor-pointer rounded-2xl border p-4 shadow-xs transition hover:shadow-sm ${
@@ -295,7 +288,6 @@ export function CoordinatorDashboard({ user, onNavigate }: CoordinatorDashboardP
             <div className="mt-0.5 text-[11px] text-red-700 font-medium">Critical safety hazards</div>
           </div>
 
-          {/* 3. SLA Breached */}
           <div
             onClick={() => setViewMode('OVERDUE')}
             className={`cursor-pointer rounded-2xl border p-4 shadow-xs transition hover:shadow-sm ${
@@ -314,7 +306,6 @@ export function CoordinatorDashboard({ user, onNavigate }: CoordinatorDashboardP
             <div className="mt-0.5 text-[11px] text-rose-700 font-medium">Response/target overdue</div>
           </div>
 
-          {/* 4. In Execution */}
           <div
             onClick={() => {
               setViewMode('ALL')
@@ -336,7 +327,6 @@ export function CoordinatorDashboard({ user, onNavigate }: CoordinatorDashboardP
             <div className="mt-0.5 text-[11px] text-blue-700 font-medium">With Zone Managers/vendors</div>
           </div>
 
-          {/* 5. Township Total */}
           <div
             onClick={() => {
               setViewMode('ALL')

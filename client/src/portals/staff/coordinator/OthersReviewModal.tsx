@@ -81,7 +81,6 @@ export function OthersReviewModal({
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // Mode 1: Set Priority & Resolution SLA
   const [priority, setPriority] = useState<PriorityLevel>(complaint.urgent_flag ? 'High' : 'Medium')
   const [resolutionSlaH, setResolutionSlaH] = useState<number>(complaint.urgent_flag ? 12 : 48)
   const [selectedTradeId, setSelectedTradeId] = useState<number | ''>('')
@@ -94,7 +93,6 @@ export function OthersReviewModal({
   const [qDisruption, setQDisruption] = useState<0 | 6 | 12>(0)
   const [qImpact, setQImpact] = useState<0 | 6 | 12>(0)
 
-  // Mode 2: Reclassify into standard category
   const standardCategories = categories.filter(
     (c) => c.name.trim().toLowerCase() !== 'other' && c.name.trim().toLowerCase() !== 'others'
   )
@@ -266,7 +264,6 @@ export function OthersReviewModal({
           </button>
         </div>
 
-        {/* MODE 1: Set Priority & SLA */}
         {mode === 'SET_PRIORITY' && (
           <div className="mt-4 space-y-4">
             {/* Optional 3-question Coordinator Helper */}
@@ -493,7 +490,6 @@ export function OthersReviewModal({
           </div>
         )}
 
-        {/* MODE 2: Assign into Standard Category */}
         {mode === 'ASSIGN_CATEGORY' && (
           <div className="mt-4 space-y-4">
             <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-3.5 text-xs text-blue-900">

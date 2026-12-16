@@ -23,14 +23,12 @@ async function runMigration() {
   try {
     await client.query('BEGIN');
 
-    // 1. Add needs_priority_review column to complaint table
     console.log('Adding needs_priority_review column to complaint table...');
     await client.query(`
       ALTER TABLE complaint
         ADD COLUMN IF NOT EXISTS needs_priority_review BOOLEAN NOT NULL DEFAULT FALSE;
     `);
 
-    // 2. Ensure 'Other' category exists
     console.log("Ensuring 'Other' category exists...");
     await client.query(`
       INSERT INTO complaint_category (
@@ -40,7 +38,7 @@ async function runMigration() {
       ON CONFLICT (name) DO NOTHING;
     `);
 
-    // 3. Backfill unconfirmed 'Other' complaints still on Coordinator desk
+    // Route existing unconfirmed 'Other' complaints into the Coordinator review tab before triage.
     console.log("Marking unreviewed 'Other' complaints on Coordinator desk...");
     const res = await client.query(`
       UPDATE complaint c

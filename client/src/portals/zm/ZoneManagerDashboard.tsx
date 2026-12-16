@@ -436,7 +436,6 @@ export function ZoneManagerDashboard({ user, onNavigate }: ZMDashboardProps) {
           </div>
         )}
 
-        {/* TAB 1: ACTION QUEUE */}
         {activeTab === 'queue' && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
@@ -613,7 +612,6 @@ export function ZoneManagerDashboard({ user, onNavigate }: ZMDashboardProps) {
           </div>
         )}
 
-        {/* TAB 2: ALL ZONE COMPLAINTS */}
         {activeTab === 'all' && (
           <div className="space-y-4">
             {/* Filter Bar */}
@@ -727,7 +725,6 @@ export function ZoneManagerDashboard({ user, onNavigate }: ZMDashboardProps) {
           </div>
         )}
 
-        {/* TAB 3: VENDORS LOAD & CAPACITY */}
         {activeTab === 'vendors' && (
           <div className="space-y-4">
             <div>
@@ -800,9 +797,6 @@ export function ZoneManagerDashboard({ user, onNavigate }: ZMDashboardProps) {
         )}
       </main>
 
-      {/* ── MODALS ───────────────────────────────────────────────────────────── */}
-
-      {/* 1. TICKET DETAIL MODAL */}
       {modalType === 'detail' && selectedTicket && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-2xl rounded-2xl bg-white p-6 shadow-xl max-h-[90vh] overflow-y-auto space-y-5">
@@ -935,7 +929,6 @@ export function ZoneManagerDashboard({ user, onNavigate }: ZMDashboardProps) {
         </div>
       )}
 
-      {/* 2. ASSIGN VENDORS MODAL */}
       {modalType === 'assign' && selectedTicket && (
         <AssignVendorsModal
           ticket={selectedTicket}
@@ -950,7 +943,6 @@ export function ZoneManagerDashboard({ user, onNavigate }: ZMDashboardProps) {
         />
       )}
 
-      {/* 3. VERIFY FIX MODAL */}
       {modalType === 'verify' && selectedTicket && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl space-y-4">
@@ -977,7 +969,6 @@ export function ZoneManagerDashboard({ user, onNavigate }: ZMDashboardProps) {
         </div>
       )}
 
-      {/* 4. REWORK MODAL */}
       {modalType === 'rework' && selectedTicket && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl space-y-4">
@@ -1010,7 +1001,6 @@ export function ZoneManagerDashboard({ user, onNavigate }: ZMDashboardProps) {
         </div>
       )}
 
-      {/* 5. SEND BACK MODAL */}
       {modalType === 'sendback' && selectedTicket && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl space-y-4">
@@ -1054,7 +1044,6 @@ export function ZoneManagerDashboard({ user, onNavigate }: ZMDashboardProps) {
         </div>
       )}
 
-      {/* 6. CLOSE DUPLICATE MODAL */}
       {modalType === 'duplicate' && selectedTicket && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl space-y-4">
@@ -1091,7 +1080,6 @@ export function ZoneManagerDashboard({ user, onNavigate }: ZMDashboardProps) {
         </div>
       )}
 
-      {/* 7. DISPUTE MODAL */}
       {modalType === 'dispute' && selectedTicket && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl space-y-4">
@@ -1141,7 +1129,6 @@ export function ZoneManagerDashboard({ user, onNavigate }: ZMDashboardProps) {
         </div>
       )}
 
-      {/* 8. ESCALATE MODAL */}
       {modalType === 'escalate' && selectedTicket && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl space-y-4">

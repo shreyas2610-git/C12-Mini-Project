@@ -6,16 +6,14 @@ if (dns.setDefaultResultOrder) {
 const { Client } = require('pg');
 
 const DDL = `
--- 1. Ensure Trade 11 exists
 INSERT INTO trade (name) VALUES ('Fire & Gas Safety') ON CONFLICT (name) DO NOTHING;
 
--- 2. Alter complaint_category to add default_trade_id, level, severity_points
 ALTER TABLE complaint_category 
   ADD COLUMN IF NOT EXISTS default_trade_id INT REFERENCES trade(trade_id),
   ADD COLUMN IF NOT EXISTS level INT CHECK (level BETWEEN 1 AND 5),
   ADD COLUMN IF NOT EXISTS severity_points INT;
 
--- 3. Update ticket_role status to simple ('Open', 'In Progress', 'Done')
+-- Simplify ticket_role status to ('Open', 'In Progress', 'Done'); existing rows reset to 'Open'
 ALTER TABLE ticket_role ALTER COLUMN role_status DROP DEFAULT;
 DO $$
 BEGIN
@@ -34,15 +32,13 @@ ALTER TABLE ticket_role ALTER COLUMN role_status SET DEFAULT 'Open';
 
 DROP TYPE IF EXISTS role_status_type_old CASCADE;
 
--- 4. Alter zone to support both zm_user_id and zone_manager_id
+-- Dual-column support while legacy callers still reference zone_manager_id
 ALTER TABLE zone ADD COLUMN IF NOT EXISTS zone_manager_id INT REFERENCES "user"(user_id);
 
--- 5. Alter vendor to support max_concurrent_jobs and active_load
 ALTER TABLE vendor 
   ADD COLUMN IF NOT EXISTS max_concurrent_jobs INT,
   ADD COLUMN IF NOT EXISTS active_load INT DEFAULT 0;
 
--- 6. Ensure status table has Completed and Escalated
 INSERT INTO status (status_code, label, is_open) VALUES
   ('Completed',  'Completed',  TRUE),
   ('Escalated',  'Escalated',  TRUE)

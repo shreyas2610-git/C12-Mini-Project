@@ -344,9 +344,6 @@ export function ComplaintDetailModal({
               </div>
             )}
 
-            {/* ── ACTIVE ACTION BANNERS ── */}
-
-            {/* 1. Clarification Requested */}
             {complaint.phase === 'Awaiting Resident' && (
               <div className="rounded-xl border border-amber-300 bg-amber-50/70 p-4">
                 <div className="flex items-start gap-2.5">
@@ -389,7 +386,6 @@ export function ComplaintDetailModal({
               </div>
             )}
 
-            {/* 2. Confirming Fix */}
             {complaint.phase === 'Confirming' && (
               <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-4">
                 <div className="flex items-start gap-2.5">
@@ -446,7 +442,6 @@ export function ComplaintDetailModal({
               </div>
             )}
 
-            {/* 3. Withdraw Option (when Reported) */}
             {!readOnly && complaint.status === 'Reported' && (
               <div className="flex items-center justify-between rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs text-gray-600">
                 <span>Issue resolved by yourself or no longer needed?</span>
@@ -461,7 +456,6 @@ export function ComplaintDetailModal({
               </div>
             )}
 
-            {/* 4. Dispute Option (when Closed as Duplicate / Invalid / Unresolved) */}
             {!readOnly &&
               complaint.status === 'Closed' &&
               ['Duplicate', 'Invalid', 'Unresolved'].includes(complaint.resolution || '') && (

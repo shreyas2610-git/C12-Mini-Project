@@ -109,7 +109,6 @@ async def create_complaint(
 ) -> int:
     """Create a new complaint, calculate SLAs, priority score, and default trade."""
     async with conn.transaction():
-        # 1. Resolve Location & Zone
         flat_id: Optional[int] = None
         common_area_id: Optional[int] = None
         zone_id: int
@@ -132,7 +131,6 @@ async def create_complaint(
             flat_id = user["flat_id"]
             zone_id = user["zone_id"]
 
-        # 2. Resolve Category & SLA details
         cat = await conn.fetchrow(
             """
             SELECT
@@ -153,7 +151,6 @@ async def create_complaint(
         if not cat:
             raise not_found_exception(f"Category id={payload.category_id} not found or inactive.")
 
-        # 3. Calculate initial Priority Score & SLAs
         now = datetime.now(timezone.utc)
         is_other = _is_other_category_name(cat["name"])
         response_due_at = now + timedelta(hours=cat["response_sla_h"])
@@ -174,13 +171,12 @@ async def create_complaint(
             priority_score = severity_points + urgent_boost
             resolution_due_at = now + timedelta(hours=cat["resolution_sla_h"])
 
-        # 4. Routing & Initial State
+        # Sensitive complaints bypass Coordinator triage and route straight to the GM.
         handler = "GM" if cat["is_sensitive"] else "Coordinator"
         phase = "Triage"
         status = "Reported"
         title = (payload.title or "").strip() or cat["name"]
 
-        # 5. Insert Complaint
         complaint_row = await conn.fetchrow(
             """
             INSERT INTO complaint (
@@ -225,7 +221,6 @@ async def create_complaint(
         )
         complaint_id: int = complaint_row["complaint_id"]
 
-        # 6. Create default Ticket Role if trade assigned
         if cat["default_trade_id"]:
             await conn.execute(
                 """
@@ -237,7 +232,6 @@ async def create_complaint(
                 cat["default_trade_id"],
             )
 
-        # 7. Attachment if provided
         if payload.attachment_url:
             await conn.execute(
                 """
@@ -250,7 +244,6 @@ async def create_complaint(
                 payload.caption,
             )
 
-        # 8. Initial Status History record
         submit_reason = (
             "Complaint submitted by resident under Others (pending priority review)"
             if is_other
@@ -845,7 +838,6 @@ async def coordinator_request_clarification(
         now = datetime.now(timezone.utc)
         due_at = now + timedelta(hours=72)
 
-        # 1. Update Complaint
         await conn.execute(
             """
             UPDATE complaint
@@ -860,7 +852,7 @@ async def coordinator_request_clarification(
             complaint_id,
         )
 
-        # 2. Resident Hold
+        # Record a hold period so SLA tracking pauses while awaiting the resident's reply.
         await conn.execute(
             """
             INSERT INTO resident_hold (complaint_id, hold_type, started_at)
@@ -869,7 +861,6 @@ async def coordinator_request_clarification(
             complaint_id,
         )
 
-        # 3. Notification to Resident
         await conn.execute(
             """
             INSERT INTO notification (user_id, complaint_id, notification_type, title, message)
@@ -880,7 +871,6 @@ async def coordinator_request_clarification(
             question,
         )
 
-        # 4. Status History
         await conn.execute(
             """
             INSERT INTO status_history (
@@ -1981,7 +1971,7 @@ async def zm_assign_vendors(
         if row["handler"] == "GM":
             raise StructuredHTTPException(422, "invalid_state", "Complaint is on the GM's desk.")
 
-        # STEP 1 (before version check & job counter check): resolve trades + enforce VendorTrade & active check
+        # Validate trade eligibility and active status before version/capacity checks so invalid vendors return 422 even on stale versions.
         resolved_roles: list[dict[str, Any]] = []
         seen_trades: set[int] = set()
         for r_in in roles_input:
@@ -2064,13 +2054,11 @@ async def zm_assign_vendors(
                 }
             )
 
-        # STEP 2: version check
         if row["version"] != current_version:
             raise StructuredHTTPException(
                 409, "version_conflict", "Complaint was modified concurrently. Please refresh."
             )
 
-        # STEP 3: vendor job counter check
         for rr in resolved_roles:
             if rr["active_load"] >= rr["max_cap"]:
                 raise StructuredHTTPException(

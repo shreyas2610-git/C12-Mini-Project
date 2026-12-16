@@ -198,7 +198,6 @@ export function GMAdminSection({ onMasterDataChange }: { onMasterDataChange?: ()
         </div>
       )}
 
-      {/* 1. USERS */}
       {subTab === 'users' && (
         <div className="space-y-5">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
@@ -381,7 +380,6 @@ export function GMAdminSection({ onMasterDataChange }: { onMasterDataChange?: ()
         </div>
       )}
 
-      {/* 2. VENDORS */}
       {subTab === 'vendors' && (
         <div className="space-y-5">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
@@ -552,7 +550,6 @@ export function GMAdminSection({ onMasterDataChange }: { onMasterDataChange?: ()
         </div>
       )}
 
-      {/* 3. CATEGORIES */}
       {subTab === 'categories' && (
         <div className="space-y-5">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
@@ -681,7 +678,6 @@ export function GMAdminSection({ onMasterDataChange }: { onMasterDataChange?: ()
         </div>
       )}
 
-      {/* 4. PARAMETERS */}
       {subTab === 'parameters' && (
         <div className="space-y-5">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 overflow-x-auto space-y-3">
@@ -804,7 +800,6 @@ export function GMAdminSection({ onMasterDataChange }: { onMasterDataChange?: ()
         </div>
       )}
 
-      {/* 5. LOCATIONS & TRADES */}
       {subTab === 'locations' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 text-xs">
           {/* Zones */}

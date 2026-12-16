@@ -23,7 +23,6 @@ async function runMigration() {
   try {
     await client.query('BEGIN');
 
-    // 1. Add urgent_flag, title, clarification fields to complaint table
     console.log('Adding columns to complaint table...');
     await client.query(`
       ALTER TABLE complaint
@@ -34,14 +33,13 @@ async function runMigration() {
         ADD COLUMN IF NOT EXISTS clarification_due_at TIMESTAMPTZ;
     `);
 
-    // 2. Add title column to notification table
     console.log('Adding title column to notification table...');
     await client.query(`
       ALTER TABLE notification
         ADD COLUMN IF NOT EXISTS title VARCHAR(150);
     `);
 
-    // 3. Populate title for existing sample complaints where title is null
+    // Default missing titles to the category name so list views never render empty headings.
     console.log('Backfilling titles for existing complaints...');
     await client.query(`
       UPDATE complaint c
