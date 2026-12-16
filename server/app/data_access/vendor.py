@@ -33,8 +33,6 @@ RS_DONE = "Done"
 VENDOR_ROLE_ID = 4
 
 
-# ── Vendor profile & summary ──────────────────────────────────────────────────
-
 async def get_vendor_profile(conn: asyncpg.Connection, vendor_id: int) -> dict[str, Any]:
     row = await conn.fetchrow(
         """
@@ -98,8 +96,6 @@ async def get_vendor_summary(conn: asyncpg.Connection, vendor_id: int) -> dict[s
     }
 
 
-# ── Job listing & detail ──────────────────────────────────────────────────────
-
 _JOB_SELECT = """
     SELECT
         tr.ticket_role_id,
@@ -156,7 +152,6 @@ async def list_vendor_jobs(
     vendor_id: int,
     status_filter: Optional[str] = None,
 ) -> list[dict[str, Any]]:
-    """List all ticket_roles assigned to this vendor."""
     if status_filter == "new":
         role_statuses = [RS_OPEN]
     elif status_filter == "in_progress":
@@ -308,8 +303,6 @@ async def _log_vendor_history(
     )
 
 
-# ── Accept ────────────────────────────────────────────────────────────────────
-
 async def vendor_accept_job(
     conn: asyncpg.Connection,
     vendor_id: int,
@@ -434,8 +427,6 @@ async def vendor_accept_job(
         return {"message": "Job accepted.", "role_status": RS_IN_PROGRESS}
 
 
-# ── Start ─────────────────────────────────────────────────────────────────────
-
 async def vendor_start_job(
     conn: asyncpg.Connection,
     vendor_id: int,
@@ -519,15 +510,12 @@ async def vendor_start_job(
         return {"message": "Work started.", "role_status": RS_IN_PROGRESS}
 
 
-# ── Add note ──────────────────────────────────────────────────────────────────
-
 async def vendor_add_note(
     conn: asyncpg.Connection,
     vendor_id: int,
     ticket_role_id: int,
     note: Optional[str],
 ) -> dict[str, Any]:
-    """Insert a timestamped vendor progress note."""
     if not note or not note.strip():
         raise bad_request_exception("Note text cannot be empty.")
 
@@ -574,8 +562,6 @@ async def vendor_add_note(
     return {"note_id": note_id, "message": "Note added."}
 
 
-# ── Mark done ─────────────────────────────────────────────────────────────────
-
 async def vendor_mark_done(
     conn: asyncpg.Connection,
     vendor_id: int,
@@ -618,7 +604,6 @@ async def vendor_mark_done(
         if role["complaint_status"] == "Closed":
             raise HTTPException(status_code=422, detail="Cannot act on a Closed complaint.")
 
-        # Idempotent: second Done must change nothing and release nothing
         if rs == RS_DONE:
             return {
                 "message": "Already done. No slot released.",
@@ -647,7 +632,6 @@ async def vendor_mark_done(
             ticket_role_id,
         )
 
-        # Release exactly one slot inside same transaction
         await conn.execute(
             """
             UPDATE vendor
@@ -722,8 +706,6 @@ async def vendor_mark_done(
             "ticket_moved": ticket_moved,
         }
 
-
-# ── Vendor Notifications ──────────────────────────────────────────────────────
 
 async def list_vendor_notifications(
     conn: asyncpg.Connection,

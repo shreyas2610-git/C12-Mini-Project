@@ -140,7 +140,6 @@ def _derive_escalation_reasons(
     if bool(row.get("is_sensitive")) or (bool(row.get("recurring_flag")) and eff_sev == "Critical"):
         reasons.append("recurring Critical/sensitive")
 
-    # 1.5x SLA check (using resolution SLA or response SLA)
     sla_breached_1_5x = "1.5" in joined_hist
     res_sla_h = row.get("resolution_sla_h")
     sub_at = row.get("submitted_at")
@@ -1158,7 +1157,6 @@ async def get_gm_dashboard(
     from_dt: Optional[datetime] = None,
     to_dt: Optional[datetime] = None,
 ) -> dict[str, Any]:
-    """Direct SQL analytics aggregations over complaint & ticket_role."""
     conditions = ["1=1"]
     params: list[Any] = []
     if from_dt is not None:
@@ -1391,7 +1389,6 @@ async def _ensure_vendor_can_deactivate(conn: asyncpg.Connection, vendor_id: int
 # ── Users CRUD ────────────────────────────────────────────────────────────────
 
 async def _clear_zm_assignments(conn: asyncpg.Connection, user_id: int) -> None:
-    """Detach a user from any zone they currently manage."""
     await conn.execute(
         """
         UPDATE zone
@@ -1428,7 +1425,6 @@ async def _set_zone_manager(
     if zm_row["role_name"] != "ZM":
         raise bad_request_exception("Selected user must have the ZM role.")
 
-    # Auto-reassign: detach this ZM from any previous zone before assigning the target zone.
     await conn.execute(
         """
         UPDATE zone

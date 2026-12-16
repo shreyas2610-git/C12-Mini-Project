@@ -94,7 +94,7 @@ def _compute_others_priority_score(
     elif priority == "Medium":
         base = 36 if resolution_sla_h <= 24 else (32 if resolution_sla_h <= 48 else (24 if resolution_sla_h <= 72 else 20))
         default_resp_h = 6
-    else:  # Low
+    else:
         base = 18 if resolution_sla_h <= 48 else (16 if resolution_sla_h <= 72 else (12 if resolution_sla_h <= 120 else 10))
         default_resp_h = 12
     return base + (15 if urgent_flag else 0), default_resp_h
@@ -125,7 +125,6 @@ async def create_complaint(
             common_area_id = payload.common_area_id
             zone_id = ca_row["zone_id"]
         else:
-            # Flat location
             if not user.get("flat_id"):
                 raise bad_request_exception("Current user does not have an assigned flat.")
             flat_id = user["flat_id"]
@@ -371,7 +370,6 @@ async def list_complaints(
     if not complaints:
         return []
 
-    # Attach Ticket Roles in bulk
     c_ids = [c["complaint_id"] for c in complaints]
     role_rows = await conn.fetch(
         """
@@ -478,7 +476,6 @@ async def get_complaint_detail(
     if is_resident and user_id and complaint["raised_by"] != user_id:
         return None
 
-    # Roles
     roles = await conn.fetch(
         """
         SELECT
@@ -498,7 +495,6 @@ async def get_complaint_detail(
     )
     complaint["roles"] = [dict(r) for r in roles]
 
-    # Attachments
     attachments = await conn.fetch(
         """
         SELECT attachment_id, file_ref, caption, uploaded_at
@@ -510,7 +506,6 @@ async def get_complaint_detail(
     )
     complaint["attachments"] = [dict(a) for a in attachments]
 
-    # Status History
     history = await conn.fetch(
         """
         SELECT
@@ -559,7 +554,6 @@ async def resident_reply(
         if c["phase"] != "Awaiting Resident":
             raise bad_request_exception("Complaint is not currently awaiting resident clarification.")
 
-        # Update complaint: set reply, clear question, transition back to Triage
         await conn.execute(
             """
             UPDATE complaint
@@ -573,7 +567,6 @@ async def resident_reply(
             complaint_id,
         )
 
-        # End resident hold
         await conn.execute(
             """
             UPDATE resident_hold
@@ -583,7 +576,6 @@ async def resident_reply(
             complaint_id,
         )
 
-        # Log History
         await conn.execute(
             """
             INSERT INTO status_history (
@@ -730,7 +722,6 @@ async def resident_reject_fix(
             )
             to_val = "Escalated to GM (rework limit reached)"
         else:
-            # Return to In Progress / Assigned for vendor rework
             await conn.execute(
                 """
                 UPDATE complaint
@@ -1148,7 +1139,6 @@ async def coordinator_change_category(
             complaint_id,
         )
 
-        # Update or insert default trade if not present
         if cat["default_trade_id"]:
             await conn.execute(
                 """
