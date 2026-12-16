@@ -212,6 +212,7 @@ class AdminUserUpdate(BaseModel):
     is_active: Optional[bool] = None
     auth_provider: Optional[str] = Field(default=None, pattern="^(password|otp|password_otp|google|both)$")
     flat_id: Optional[int] = None
+    zone_id: Optional[int] = Field(default=None, gt=0)
 
 
 class AdminZoneCreate(BaseModel):

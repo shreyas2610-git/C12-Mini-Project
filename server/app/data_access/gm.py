@@ -1390,6 +1390,61 @@ async def _ensure_vendor_can_deactivate(conn: asyncpg.Connection, vendor_id: int
 
 # ── Users CRUD ────────────────────────────────────────────────────────────────
 
+async def _clear_zm_assignments(conn: asyncpg.Connection, user_id: int) -> None:
+    """Detach a user from any zone they currently manage."""
+    await conn.execute(
+        """
+        UPDATE zone
+        SET zm_user_id = NULL, zone_manager_id = NULL
+        WHERE zm_user_id = $1 OR zone_manager_id = $1
+        """,
+        user_id,
+    )
+
+
+async def _set_zone_manager(
+    conn: asyncpg.Connection,
+    zone_id: int,
+    zm_user_id: Optional[int],
+) -> None:
+    """Assign or clear a zone's ZM while enforcing 1:1 mapping via auto-reassignment."""
+    zone_exists = await conn.fetchval("SELECT 1 FROM zone WHERE zone_id = $1", zone_id)
+    if not zone_exists:
+        raise not_found_exception(f"Zone {zone_id} not found.")
+
+    if zm_user_id is None:
+        await conn.execute(
+            "UPDATE zone SET zm_user_id = NULL, zone_manager_id = NULL WHERE zone_id = $1",
+            zone_id,
+        )
+        return
+
+    zm_row = await conn.fetchrow(
+        'SELECT r.name AS role_name FROM "user" u JOIN role r ON r.role_id = u.role_id WHERE u.user_id = $1',
+        zm_user_id,
+    )
+    if not zm_row:
+        raise not_found_exception(f"User {zm_user_id} not found.")
+    if zm_row["role_name"] != "ZM":
+        raise bad_request_exception("Selected user must have the ZM role.")
+
+    # Auto-reassign: detach this ZM from any previous zone before assigning the target zone.
+    await conn.execute(
+        """
+        UPDATE zone
+        SET zm_user_id = NULL, zone_manager_id = NULL
+        WHERE (zm_user_id = $1 OR zone_manager_id = $1) AND zone_id != $2
+        """,
+        zm_user_id,
+        zone_id,
+    )
+    await conn.execute(
+        "UPDATE zone SET zm_user_id = $1, zone_manager_id = $1 WHERE zone_id = $2",
+        zm_user_id,
+        zone_id,
+    )
+
+
 async def admin_list_users(conn: asyncpg.Connection) -> list[dict[str, Any]]:
     rows = await conn.fetch(
         """
@@ -1487,14 +1542,7 @@ async def admin_create_user(conn: asyncpg.Connection, payload: Any) -> dict[str,
                     tid,
                 )
         elif canon_role == "ZM" and payload.zone_id:
-            z_ok = await conn.fetchval("SELECT 1 FROM zone WHERE zone_id = $1", payload.zone_id)
-            if not z_ok:
-                raise not_found_exception(f"Zone id={payload.zone_id} not found.")
-            await conn.execute(
-                "UPDATE zone SET zm_user_id = $1, zone_manager_id = $1 WHERE zone_id = $2",
-                uid,
-                payload.zone_id,
-            )
+            await _set_zone_manager(conn, payload.zone_id, uid)
 
     rows = await admin_list_users(conn)
     return next(r for r in rows if r["user_id"] == uid)
@@ -1534,9 +1582,19 @@ async def admin_update_user(conn: asyncpg.Connection, user_id: int, payload: Any
                 user_id,
             )
 
+        effective_role: str = existing["role_name"]
         if payload.role is not None:
             new_role_id = await _resolve_role(conn, payload.role)
+            effective_role = await conn.fetchval("SELECT name FROM role WHERE role_id = $1", new_role_id)
             await conn.execute('UPDATE "user" SET role_id = $1 WHERE user_id = $2', new_role_id, user_id)
+
+        if "zone_id" in payload.model_fields_set:
+            if payload.zone_id is None:
+                await _clear_zm_assignments(conn, user_id)
+            else:
+                await _set_zone_manager(conn, payload.zone_id, user_id)
+        elif existing["role_name"] == "ZM" and effective_role != "ZM":
+            await _clear_zm_assignments(conn, user_id)
 
         if payload.flat_id is not None:
             f_ok = await conn.fetchval("SELECT 1 FROM flat WHERE flat_id = $1", payload.flat_id)
@@ -1582,46 +1640,38 @@ async def admin_create_zone(conn: asyncpg.Connection, payload: Any) -> dict[str,
     if not name:
         raise bad_request_exception("Zone name cannot be empty.")
     try:
-        z_id = await conn.fetchval(
-            """
-            INSERT INTO zone (name, zm_user_id, zone_manager_id)
-            VALUES ($1, $2, $2)
-            RETURNING zone_id
-            """,
-            name,
-            payload.zm_user_id,
-        )
+        async with conn.transaction():
+            z_id = await conn.fetchval(
+                """
+                INSERT INTO zone (name, zm_user_id, zone_manager_id)
+                VALUES ($1, NULL, NULL)
+                RETURNING zone_id
+                """,
+                name,
+            )
+            if payload.zm_user_id is not None:
+                await _set_zone_manager(conn, z_id, payload.zm_user_id)
     except asyncpg.UniqueViolationError as exc:
-        raise conflict_exception(f"Zone name or ZM assignment conflicts with an existing zone: {exc}")
+        raise conflict_exception(f"Zone name conflicts with an existing zone: {exc}")
     rows = await admin_list_zones(conn)
     return next(r for r in rows if r["zone_id"] == z_id)
 
 
 async def admin_update_zone(conn: asyncpg.Connection, zone_id: int, payload: Any) -> dict[str, Any]:
-    exists = await conn.fetchval("SELECT 1 FROM zone WHERE zone_id = $1", zone_id)
-    if not exists:
-        raise not_found_exception(f"Zone {zone_id} not found.")
     try:
-        if payload.name is not None:
-            name = payload.name.strip()
-            if not name:
-                raise bad_request_exception("Zone name cannot be empty.")
-            await conn.execute("UPDATE zone SET name = $1 WHERE zone_id = $2", name, zone_id)
-        if "zm_user_id" in payload.model_fields_set:
-            if payload.zm_user_id is not None:
-                zm_role = await conn.fetchval(
-                    'SELECT r.name FROM "user" u JOIN role r ON r.role_id = u.role_id WHERE u.user_id = $1',
-                    payload.zm_user_id,
-                )
-                if zm_role != "ZM":
-                    raise bad_request_exception("Selected user must have the ZM role.")
-            await conn.execute(
-                "UPDATE zone SET zm_user_id = $1, zone_manager_id = $1 WHERE zone_id = $2",
-                payload.zm_user_id,
-                zone_id,
-            )
+        async with conn.transaction():
+            exists = await conn.fetchval("SELECT 1 FROM zone WHERE zone_id = $1", zone_id)
+            if not exists:
+                raise not_found_exception(f"Zone {zone_id} not found.")
+            if payload.name is not None:
+                name = payload.name.strip()
+                if not name:
+                    raise bad_request_exception("Zone name cannot be empty.")
+                await conn.execute("UPDATE zone SET name = $1 WHERE zone_id = $2", name, zone_id)
+            if "zm_user_id" in payload.model_fields_set:
+                await _set_zone_manager(conn, zone_id, payload.zm_user_id)
     except asyncpg.UniqueViolationError:
-        raise HTTPException(status_code=422, detail="Zone name duplicate or Zone Manager already manages another zone.")
+        raise HTTPException(status_code=422, detail="Zone name already exists.")
     rows = await admin_list_zones(conn)
     return next(r for r in rows if r["zone_id"] == zone_id)
 

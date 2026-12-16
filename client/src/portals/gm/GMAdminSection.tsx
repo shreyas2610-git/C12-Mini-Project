@@ -233,7 +233,11 @@ export function GMAdminSection({ onMasterDataChange }: { onMasterDataChange?: ()
               {uRole === 'ZM' && (
                 <select value={uZoneId} onChange={(e) => setUZoneId(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2">
                   <option value="">Assign Zone (optional)</option>
-                  {zones.map((z) => <option key={z.zone_id} value={z.zone_id}>{z.name}</option>)}
+                  {zones.map((z) => (
+                    <option key={z.zone_id} value={z.zone_id}>
+                      {z.name}{z.zm_name ? ` (replaces ${z.zm_name})` : ''}
+                    </option>
+                  ))}
                 </select>
               )}
               {uRole === 'Vendor' && (
@@ -276,7 +280,7 @@ export function GMAdminSection({ onMasterDataChange }: { onMasterDataChange?: ()
                     company_name: uCompany || undefined,
                     trade_ids: uTradeIds.length ? uTradeIds : undefined,
                   })
-                  setUName(''); setUEmail(''); setUPhone(''); setUPassword(''); setUCompany(''); setUTradeIds([])
+                  setUName(''); setUEmail(''); setUPhone(''); setUPassword(''); setUZoneId(''); setUCompany(''); setUTradeIds([])
                 }, 'User created.')
               }}
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
@@ -294,6 +298,7 @@ export function GMAdminSection({ onMasterDataChange }: { onMasterDataChange?: ()
                   <th className="py-2">Email</th>
                   <th className="py-2">Phone (OTP)</th>
                   <th className="py-2">Role</th>
+                  <th className="py-2">Zone</th>
                   <th className="py-2">Status</th>
                   <th className="py-2 text-right">Actions</th>
                 </tr>
@@ -318,6 +323,35 @@ export function GMAdminSection({ onMasterDataChange }: { onMasterDataChange?: ()
                           <option key={r} value={r}>{r}</option>
                         ))}
                       </select>
+                    </td>
+                    <td className="py-2">
+                      {u.role === 'ZM' ? (
+                        <select
+                          aria-label={`Zone for ${u.full_name}`}
+                          value={u.managed_zone_id ? String(u.managed_zone_id) : ''}
+                          onChange={(e) => {
+                            const nextVal = e.target.value
+                            exec(
+                              () => adminApi.updateUser(u.user_id, { zone_id: nextVal ? Number(nextVal) : null }),
+                              nextVal ? `Zone updated for ${u.full_name}.` : `Zone unassigned for ${u.full_name}.`
+                            )
+                          }}
+                          className={`rounded border px-2 py-1 text-xs ${
+                            u.managed_zone_id
+                              ? 'border-slate-200 text-slate-700'
+                              : 'border-amber-300 bg-amber-50 text-amber-800'
+                          }`}
+                        >
+                          <option value="">Unassigned</option>
+                          {zones.map((z) => (
+                            <option key={z.zone_id} value={z.zone_id}>
+                              {z.name}{z.zm_name && z.zm_user_id !== u.user_id ? ` (replaces ${z.zm_name})` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="text-slate-300">—</span>
+                      )}
                     </td>
                     <td className="py-2">
                       <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${u.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
@@ -780,12 +814,17 @@ export function GMAdminSection({ onMasterDataChange }: { onMasterDataChange?: ()
               <input value={zoneName} onChange={(e) => setZoneName(e.target.value)} placeholder="Zone name" className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5" />
               <select value={zoneZmId} onChange={(e) => setZoneZmId(e.target.value)} className="rounded-lg border border-slate-300 px-2 py-1.5">
                 <option value="">ZM (optional)</option>
-                {users.filter((u) => u.role === 'ZM').map((u) => <option key={u.user_id} value={u.user_id}>{u.full_name}</option>)}
+                {users.filter((u) => u.role === 'ZM').map((u) => (
+                  <option key={u.user_id} value={u.user_id}>
+                    {u.full_name}{u.managed_zone_name ? ` (currently ${u.managed_zone_name})` : ''}
+                  </option>
+                ))}
               </select>
               <button
                 onClick={() => exec(async () => {
                   await adminApi.createZone({ name: zoneName, zm_user_id: zoneZmId ? Number(zoneZmId) : null })
                   setZoneName('')
+                  setZoneZmId('')
                 }, 'Zone added.')}
                 className="rounded-lg bg-indigo-600 px-3 py-1.5 font-semibold text-white"
               >
@@ -794,12 +833,34 @@ export function GMAdminSection({ onMasterDataChange }: { onMasterDataChange?: ()
             </div>
             <div className="space-y-1.5">
               {zones.map((z) => (
-                <div key={z.zone_id} className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
+                <div key={z.zone_id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2">
                   <div>
                     <span className="font-semibold text-slate-800">{z.name}</span>
                     <span className="ml-2 text-slate-400">({z.tower_count} towers, {z.area_count} areas)</span>
                   </div>
-                  <span className="text-slate-600">{z.zm_name || 'No ZM'}</span>
+                  <select
+                    aria-label={`Zone Manager for ${z.name}`}
+                    value={z.zm_user_id ? String(z.zm_user_id) : ''}
+                    onChange={(e) => {
+                      const nextVal = e.target.value
+                      exec(
+                        () => adminApi.updateZone(z.zone_id, { zm_user_id: nextVal ? Number(nextVal) : null }),
+                        nextVal ? `Zone Manager updated for ${z.name}.` : `Zone Manager unassigned from ${z.name}.`
+                      )
+                    }}
+                    className={`rounded border px-2 py-1 text-xs ${
+                      z.zm_user_id
+                        ? 'border-slate-200 bg-white text-slate-700'
+                        : 'border-amber-300 bg-amber-50 text-amber-800'
+                    }`}
+                  >
+                    <option value="">No ZM (Unassigned)</option>
+                    {users.filter((u) => u.role === 'ZM').map((u) => (
+                      <option key={u.user_id} value={u.user_id}>
+                        {u.full_name}{!u.is_active ? ' [Inactive]' : ''}{u.managed_zone_id && u.managed_zone_id !== z.zone_id ? ` (moves from ${u.managed_zone_name})` : ''}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               ))}
             </div>
